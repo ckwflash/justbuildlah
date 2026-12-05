@@ -63,6 +63,60 @@
       .status-line { font-size: 0.85rem; margin: 6px 0 12px; }
       .sha { font-family: ui-monospace, monospace; font-size: 0.72rem; word-break: break-all; }
       section h2 { font-size: 1rem; margin: 0 0 10px; }
+      /* ticket04: owner review */
+      .restore-box, .storage-error-box {
+        border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.9rem;
+      }
+      .restore-box { background: #e8f1fc; border: 1px solid #bcd4ee; }
+      .storage-error-box { background: #fdecec; border: 1px solid #eec4c4; color: var(--bad); }
+      .storage-error-box .hint { color: var(--bad); display: block; margin-top: 8px; }
+      .storage-error-box button { margin: 6px 8px 0 0; }
+      button.danger { background: var(--bad); }
+      button.secondary { background: var(--muted); }
+      .review-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      .review-toolbar select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); font-size: 0.9rem; }
+      .review-toolbar .counts { display: flex; gap: 6px; flex-wrap: wrap; }
+      .review-toolbar .spacer { flex: 1; }
+      .badge.kept { background: #e7f5ec; border-color: #bfe3cd; color: var(--ok); }
+      .badge.pending { background: #fdf3e4; border-color: #ecd8b4; color: var(--warn); }
+      .badge.dismissed { background: #eef2f6; border-color: var(--border); color: var(--muted); }
+      .badge.owner { background: #ece7fb; border-color: #d4c9f0; color: #5b3fa8; }
+      .badge.outcome-supported { background: #e7f5ec; border-color: #bfe3cd; color: var(--ok); }
+      .badge.outcome-unclear { background: #fdf3e4; border-color: #ecd8b4; color: var(--warn); }
+      .badge.outcome-not-supported { background: #eef2f6; border-color: var(--border); color: var(--muted); }
+      .review-card {
+        border: 1px solid var(--border); border-left: 5px solid var(--border);
+        border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; background: #fff;
+      }
+      .review-card.state-kept { border-left-color: var(--ok); }
+      .review-card.state-dismissed { border-left-color: var(--border); opacity: 0.75; }
+      .review-card.state-pending { border-left-color: var(--warn); }
+      .review-header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+      .review-header .time-link { background: none; border: none; color: var(--accent); padding: 0; font-weight: 700; cursor: pointer; text-decoration: underline; font-size: 0.9rem; }
+      .review-body { display: flex; gap: 12px; align-items: flex-start; }
+      .evidence-thumb {
+        width: 150px; max-width: 40%; border-radius: 6px; border: 1px solid var(--border);
+        background: #eef2f6; cursor: pointer; flex-shrink: 0;
+      }
+      .evidence-missing {
+        width: 150px; max-width: 40%; height: 84px; flex-shrink: 0; display: flex; align-items: center;
+        justify-content: center; font-size: 0.75rem; color: var(--muted); text-align: center;
+        border: 1px dashed var(--border); border-radius: 6px; background: #f7f9fb; padding: 6px;
+      }
+      .review-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+      .review-fields textarea, .review-fields input[type="text"] {
+        width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-family: inherit;
+      }
+      .review-fields textarea { min-height: 40px; resize: vertical; }
+      .review-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+      .review-actions button { padding: 5px 12px; font-size: 0.8rem; }
+      .desc-block { font-size: 0.82rem; color: var(--muted); background: #f7f9fb; border-radius: 6px; padding: 8px 10px; }
+      .desc-block b { color: var(--ink); }
+      .merge-toolbar { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--muted); }
+      .select-check { margin: 0; }
+      .group-line { font-size: 0.78rem; color: #5b3fa8; margin-top: 6px; }
+      .manual-add { display: grid; grid-template-columns: 140px 1fr auto; gap: 10px; align-items: end; }
+      @media (max-width: 700px) { .manual-add { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
@@ -123,6 +177,18 @@
             </table>
           </section>
         </div>
+        <div id="restore-box" class="restore-box" hidden></div>
+        <div id="storage-error-box" class="storage-error-box" hidden></div>
+        <section class="card" id="review-section">
+          <h2>Owner review</h2>
+          <p class="meta" id="review-hint">
+            Every AI finding starts <b>pending</b>. Keep it, dismiss it, or edit it — only your explicit
+            action changes the report. Manual findings are added at the current player time with a
+            captured frame as evidence.
+          </p>
+          <span id="storage-hint" class="hint" hidden></span>
+          <button type="button" id="delete-inspection-btn" class="danger secondary-delete" style="background:var(--bad)">Delete local inspection</button>
+        </section>
       </div>
     </div>
 
