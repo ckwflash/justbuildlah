@@ -6,7 +6,7 @@ Standing owner policy: push the current feature branch after every milestone com
 
 | Ticket | State | Evidence and remaining work |
 | --- | --- | --- |
-| 01 | Committed `5c0907e`; partial acceptance | AC1/2/3/5 pass with feasibility limitations; five saved live Decision 1 image audits, 22 offline tests, typecheck/build. AC4 requires human confirmation of Developer API billing/credit coverage. |
+| 01 | Accepted with feasibility limitations; implementation `5c0907e` | AC1/2/3/5 pass; five saved live Decision 1 image audits, 22 offline tests, typecheck/build. AC4 closed by owner/coordinator verification of end-to-end Developer API access using the owner key; event-credit coverage is a human-owned caveat, not a blocker. |
 | 02 | Implementation in flight | Worker dispatch `ctx_e79fe22dc5aa`, isolated `hdb-app/`; local video/evidence path pending review. Cloud Run is blocked on GCP auth; actual demo phone verification still needed. |
 | 03 / 03b | Not accepted | Partial-result handling and grounded descriptions still need implementation/integration after 02. |
 | 04 | Not accepted | Owner review, persistence and export remain required. |

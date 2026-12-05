@@ -45,10 +45,7 @@ correctness). What actually exists:
   authentication 400 says nothing about request-shape validity. Shape correctness
   is instead demonstrated by the successful live roundtrips in §4–5, including a
   real request-shape error found and fixed during live verification (see §4).
-- Billing/credit path: Gemini Developer API key billing is **unconfirmed** —
-  whether the event cloud credits cover the Developer API has NOT been verified
-  and remains explicitly unconfirmed. The live calls in this report succeeded
-  on the existing key; no coverage claim is made beyond that.
+- Billing/credit path (owner/coordinator close-out, 5 December 2026): verified live model access end-to-end via the owner key. The coordinator confirmed the owner-supplied credential matches the existing local CLI credential, `gemini-4-neon` returned LINKED-OK, and the v1beta catalog returned HTTP 200. Earlier Decision 1 photo audits establish the classification path. No relinking was necessary. Whether event credits cover these Developer API costs at billing time remains a human-owned assumption, accepted by the owner with credits claimed at 10:35; this caveat no longer blocks AC4.
 
 ## 2. SDK contract — VERIFIED against the live service (not just types)
 
@@ -206,7 +203,7 @@ Recorded limitations (review round 1 — kept deliberately, no cherry-picking):
 | SDK contract verified, SDK pinned | PASS — now verified against the LIVE service, not only types (`@google/genai` 3.7.0) |
 | Four feasibility scenarios run against LIVE model | PASS WITH LIMITATIONS — §4: five photos produce distinct correct-looking routes; the two replacement inputs (tile-wall confusing negative, bright clean room) behave as intended; the superseded first picks and their false-rejection / mislabelled-negative runs are recorded as limitations, not deleted from history |
 | Genuine public/source-provenance photos, synthetic inputs labelled | PASS (Wikimedia Commons sources with author, license, original URL and sha256 in `PROVENANCE.md`; honest visual descriptions and caveats recorded; recorded fixtures still labelled `synthetic: true`) |
-| Model access + billing/credit path recorded | PARTIAL / BLOCKED on confirmation — Developer API key access confirmed working (read from env for injection, never printed or written to the repo); billing/credit coverage of the Developer API remains **explicitly unconfirmed** and needs a human to confirm before this criterion is fully met |
+| Model access + billing/credit path recorded | PASS by owner/coordinator close-out — live access confirmed end-to-end via owner key; event-credit coverage at billing time remains an explicitly human-owned caveat, not a blocker (§1) |
 | No fabricated successful live results | PASS (all live claims backed by committed transcripts; recorded fixtures labelled synthetic) |
 | No secrets in git | PASS (key only ever passed via process environment and read at request time — never printed, logged, or written to the repository; `node_modules/`, `dist/`, `.env` git-ignored). Public, licensed fixture photos are intentionally committed with full provenance, so a blanket "no media in git" claim is not made |
 
