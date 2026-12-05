@@ -2,6 +2,8 @@
 
 This log records acceptance and remaining gates. Passing synthetic tests is not a measured detection result.
 
+Standing owner policy: push the current feature branch after every milestone commit; never push to `main`. Ticket 02 must expose `GET /healthz` returning HTTP 200 for judging checks. Ticket 06's recorded demo must open with an evidence-grounded HDB report generated live from a real recorded clip, while retaining the 13:30 SGT recording deadline.
+
 | Ticket | State | Evidence and remaining work |
 | --- | --- | --- |
 | 01 | Committed `5c0907e`; partial acceptance | AC1/2/3/5 pass with feasibility limitations; five saved live Decision 1 image audits, 22 offline tests, typecheck/build. AC4 requires human confirmation of Developer API billing/credit coverage. |

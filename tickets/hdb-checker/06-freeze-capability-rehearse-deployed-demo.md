@@ -6,12 +6,15 @@
 
 **Status:** ready-for-agent
 
+**Owner demo direction:** Open the recorded video with the distinctive result: an evidence-grounded HDB report generated live from a real recorded clip. Show the source frame/timestamp and the report together immediately, then explain the short clip-to-review-to-report journey. The opening must use the real analysis path, with any edit or time compression labelled; keep the video within three minutes and record it by 13:30 SGT.
+
 **Evaluation dependency:** Ticket 05 currently provides scaffolding only, with no measured real-clip results and unresolved scoring review defects. See [PROGRESS.md](PROGRESS.md); do not use synthetic harness output as held-out evidence or as an accuracy claim during freeze/rehearsal.
 
 - [ ] Real model calls work on the demo phone against the deployed Cloud Run URL, and failure/recovery and exports pass on it (HDB-CHECKER-TECH-PLAN.md:154)
 - [ ] Held-out results meet the proposed gates, or the advertised scope is narrowed to match the measured failure (HDB-CHECKER-TECH-PLAN.md:154)
 - [ ] A category changed after inspecting holdout failures gets a fresh holdout before any new accuracy claim (HDB-CHECKER-TECH-PLAN.md:154)
 - [ ] The three-minute demonstration goes from a newly selected clip to evidence and report (HDB-CHECKER-TECH-PLAN.md:154)
+- [ ] The video opens with an evidence-grounded HDB report generated live from a real recorded clip, with its source evidence visible (owner directive)
 - [ ] **The demo video is recorded by 1:30 pm** (scout refinement; INFORMATION.md schedule: submissions close 4:00 pm, deploy+submit 3:30–4:00 pm)
 - [ ] A labelled backup recording exists and was processed through the same real analysis path, not a mocked one (HDB-CHECKER-TECH-PLAN.md:154)
 
