@@ -1,0 +1,263 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   JioSync design tokens
+   Warm travel-dispatch aesthetic: alabaster paper, forest teal wayfinding,
+   terracotta for conflicts, sage for consensus.
+   ========================================================================== */
+
+:root {
+  /* --- Surfaces --------------------------------------------------------- */
+  --paper: #fbf9f5;            /* warm alabaster base */
+  --paper-raised: #ffffff;     /* cards */
+  --paper-sunken: #f3efe7;     /* chat canvas, inset wells */
+  --paper-line: #e7e0d3;       /* hairline borders */
+  --paper-line-strong: #d6cdbc;
+
+  /* --- Ink -------------------------------------------------------------- */
+  --ink: #1c1917;              /* charcoal, primary text */
+  --ink-soft: #57534e;         /* secondary text */
+  --ink-faint: #8b8478;        /* metadata, timestamps */
+
+  /* --- Brand ------------------------------------------------------------ */
+  --teal: #134e4a;             /* forest teal — primary / wayfinding */
+  --teal-bright: #17706a;
+  --teal-wash: #e3efec;
+
+  /* --- Semantics -------------------------------------------------------- */
+  --terracotta: #c2410c;       /* conflict, blocker, hard clash */
+  --terracotta-wash: #fdeee6;
+  --sage: #15803d;             /* consensus, agreement, solved */
+  --sage-wash: #e8f3ea;
+  --amber: #b45309;            /* warning, soft constraint */
+  --amber-wash: #fdf3e3;
+  --clay: #0f766e;             /* agent / system voice */
+
+  /* --- Participant hues (fallbacks; per-participant colours come from the
+         extracted state so each speaker keeps a stable identity chip) ----- */
+  --chip-1: #134e4a;
+  --chip-2: #c2410c;
+  --chip-3: #15803d;
+  --chip-4: #7c3aed;
+  --chip-5: #b45309;
+  --chip-6: #0369a1;
+
+  /* --- Typography ------------------------------------------------------- */
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* --- Motion ----------------------------------------------------------- */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-flash: 1400ms;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  color-scheme: light;
+}
+
+@theme {
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #fbf9f5;
+  --color-paper-raised: #ffffff;
+  --color-paper-sunken: #f3efe7;
+  --color-paper-line: #e7e0d3;
+  --color-ink: #1c1917;
+  --color-ink-soft: #57534e;
+  --color-ink-faint: #8b8478;
+  --color-teal: #134e4a;
+  --color-teal-bright: #17706a;
+  --color-teal-wash: #e3efec;
+  --color-terracotta: #c2410c;
+  --color-terracotta-wash: #fdeee6;
+  --color-sage: #15803d;
+  --color-sage-wash: #e8f3ea;
+  --color-amber: #b45309;
+  --color-amber-wash: #fdf3e3;
+  --color-clay: #0f766e;
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-feature-settings: "ss01", "cv01";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--teal-wash);
+  color: var(--teal);
+}
+
+/* Scrollbars: quiet, in-palette */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--paper-line-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--paper-line-strong);
+  border-radius: 999px;
+  border: 3px solid var(--paper);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-faint);
+}
+
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ==========================================================================
+   Utility helpers used across the console
+   ========================================================================== */
+
+.mono-meta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  background: var(--paper-raised);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius-lg);
+}
+
+/* Citation chip — clickable jump-to-source */
+.citation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--teal-wash);
+  color: var(--teal);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out-soft),
+    color var(--dur-fast) var(--ease-out-soft);
+}
+.citation-chip:hover {
+  background: var(--teal);
+  color: var(--paper);
+}
+
+/* Availability cells in the date grid */
+.cell-available {
+  background: var(--sage-wash);
+  color: var(--sage);
+}
+.cell-unavailable {
+  background: var(--terracotta-wash);
+  color: var(--terracotta);
+}
+.cell-prefer-avoid {
+  background: var(--amber-wash);
+  color: var(--amber);
+}
+.cell-unknown {
+  background: var(--paper-sunken);
+  color: var(--ink-faint);
+}
+
+/* ==========================================================================
+   Jumped-citation highlight flash
+   When a user clicks a citation, the source message scrolls into view and
+   flashes so the provenance chain is obvious.
+   ========================================================================== */
+
+@keyframes jiosync-highlight-flash {
+  0% {
+    background-color: color-mix(in srgb, var(--teal-wash) 90%, transparent);
+    box-shadow: inset 3px 0 0 var(--teal);
+  }
+  18% {
+    background-color: color-mix(in srgb, var(--teal-wash) 100%, transparent);
+    box-shadow:
+      inset 3px 0 0 var(--teal),
+      0 0 0 4px color-mix(in srgb, var(--teal) 14%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.highlight-flash {
+  animation: jiosync-highlight-flash var(--dur-flash) var(--ease-out-soft) 1;
+  border-radius: var(--radius-md);
+}
+
+@keyframes jiosync-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise-in {
+  animation: jiosync-rise 320ms var(--ease-out-soft) 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .highlight-flash {
+    background-color: var(--teal-wash);
+    box-shadow: inset 3px 0 0 var(--teal);
+  }
+}

@@ -1,1 +1,26 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-server/
+
+# env — never commit keys
 .env
+.env.local
+.env.*.local
+
+# persisted trip sessions (may contain real chat data)
+data/sessions/*.json
+
+# logs
+*.log
+npm-debug.log*
+logs/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
