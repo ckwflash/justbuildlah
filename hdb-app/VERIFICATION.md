@@ -1,5 +1,21 @@
 # hdb-app — Ticket 02 verification: uploaded video → playable timestamped evidence
 
+## Owner phone recording: actual live browser check, 5 December 2026
+
+The owner clip is now available and was uploaded through the deployed site in
+desktop Chromium. See [the full owner-run record](verification/owner-demo-2026-12-05/README.md)
+and its saved actual response/browser assertions/screenshots. HTTP 200, partial,
+43 real Decision 1 calls, 91,031 input tokens, 10.8 seconds server processing,
+2/43 assessable frames, 164 unassessed category answers, **zero findings**. Source
+hash and 720×1280 portrait dimensions match. This closes the missing owner-source
+clip check, but is not an actual-phone browser/export test or an accuracy result.
+
+**Owner-run gap:** three follow-up source evidence endpoints returned 404 because
+ticket 02 stores evidence in process memory. Evidence hash/header validation did
+not pass for this run. Ticket 03 embedded evidence must be deployed and rechecked.
+Ticket 04 report/export is also not yet deployed, so the requested real report
+opening and full ticket 06 acceptance remain pending. No findings are fabricated.
+
 App: isolated TS Node server + browser frontend under `hdb-app/` (own package.json).
 It consumes the shared classifier (`../hdb-classifier/src`) through the
 `ClassificationAdapter` seam — `evaluateImage` → `runClassification` → `routeImage` —

@@ -8,6 +8,8 @@
 
 **Owner demo direction:** Open the recorded video with the distinctive result: an evidence-grounded HDB report generated live from a real recorded clip. Show the source frame/timestamp and the report together immediately, then explain the short clip-to-review-to-report journey. The opening must use the real analysis path, with any edit or time compression labelled; keep the video within three minutes and record it by 13:30 SGT.
 
+**Selected owner recording:** `hdb-app/fixtures/owner-demo-clip.mp4`, SHA256 `b5a0e08256060de1b307f2e9a1fcdbbfff80973df2b971b66b75f124a5537daf`, 21.63 seconds, 720×1280 portrait. Genuine live browser analysis returned zero findings and partial coverage (2/43 assessable frames). Open with the honest limited-assessment draft and source evidence; do not invent an issue. Evidence retrieval returned 404 in the deployed ticket 02 version, and ticket 04 report export is not deployed yet: reverify after integration before recording. See `hdb-app/verification/owner-demo-2026-12-05/README.md`.
+
 **Evaluation dependency:** Ticket 05 currently provides scaffolding only, with no measured real-clip results and unresolved scoring review defects. See [PROGRESS.md](PROGRESS.md); do not use synthetic harness output as held-out evidence or as an accuracy claim during freeze/rehearsal.
 
 - [ ] Real model calls work on the demo phone against the deployed Cloud Run URL, and failure/recovery and exports pass on it (HDB-CHECKER-TECH-PLAN.md:154)

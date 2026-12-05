@@ -23,6 +23,14 @@ Standing owner policy: push the current feature branch after every milestone com
 
 ## Ticket 06 freeze/rehearsal constraints
 
+Owner source clip received and genuinely analysed through the live website:
+21.63 seconds, portrait, 43 calls, 2 assessable frames, zero findings, partial.
+Saved response/screenshots are under `hdb-app/verification/owner-demo-2026-12-05/`.
+Source hash/dimensions pass; follow-up evidence endpoints returned 404, so full
+evidence/report verification awaits deployed 03/04. Use the owner's recording
+for an honest limited-assessment opening; no positive accuracy instance is
+established. Treat it as development material, never unseen holdout data.
+
 Ticket 05 currently supplies **no measured detection numbers**. Freeze and rehearsal must state that classification is experimental until real clips, correct scoring and pipeline integration support a narrower measured claim. Deployment, actual-phone upload/playback/export, a labelled real-path backup recording and the timestamped demo recording remain separate checks; none is proved by offline harness tests.
 
 ## Delegation lessons carried forward
