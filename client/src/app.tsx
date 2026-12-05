@@ -224,7 +224,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
 
   if (!view) {
     return (
-      <div className="app-shell">
+      <div className="app-shell app-shell--start">
         <header>
           <h1>{APP_SHELL_TITLE}</h1>
         </header>
@@ -232,6 +232,14 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           {SIMULATION_DISCLOSURE}
         </p>
         <main id="workspace">
+          <div className="title-screen">
+            <div className="title-screen__copy">
+              <h2>Small business.<br />Big decisions.</h2>
+              <p>Register your business. Handle the calls. Protect what matters.</p>
+              <p className="title-screen__hint">Your mission: Kopi Corner Studio registration</p>
+            </div>
+            <img className="title-screen__art" src="/mission-phone.svg" alt="" width="480" height="420" />
+          </div>
           <button type="button" onClick={startMission} disabled={busy}>
             Start mission: Kopi Corner Studio registration
           </button>
@@ -422,6 +430,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
                         type="button"
                         disabled={busy}
                         data-testid={`classify-${choice.value}`}
+                        aria-pressed={classification?.label === choice.value}
                         onClick={() =>
                           act(`/api/mission/${view.missionId}/classify`, {
                             encounterId: enc.encounterId,
