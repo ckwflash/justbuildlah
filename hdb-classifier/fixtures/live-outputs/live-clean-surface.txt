@@ -1,0 +1,88 @@
+=== HDB Checker — ticket 01 classification audit ===
+adapter:            live
+image:              fixtures/images/feasibility-clean-surface.jpg
+sha256:             4c8e0c200d60e2cdc522ed99366160f19a57d5e78eb212f2a30cb0b718cf7b7a
+bytes/type:         96360 / image/jpeg
+versions:           questions=hdb-surface-q1 schema=classification-schema-1 thresholds=thresholds-t1
+thresholds:         quality>=0.8 candidate>=0.8 no-positive<0.35
+
+--- surface_quality (choice) ---
+choice=assessable p=0.918 -> quality: assessable (p assessable>=0.8)
+
+--- category answers (noul, routed on p(positive), never winner confidence) ---
+visible_crack            [ok] p(positive)=0.176 winnerConfidence=0.824 (not routed on)
+                         -> no_positive_observation  (p(positive)=0.18 < 0.35)
+visible_chip             [ok] p(positive)=0.208 winnerConfidence=0.792 (not routed on)
+                         -> no_positive_observation  (p(positive)=0.21 < 0.35)
+peeling_finish           [ok] p(positive)=0.129 winnerConfidence=0.871 (not routed on)
+                         -> no_positive_observation  (p(positive)=0.13 < 0.35)
+water_stain_appearance   [ok] p(positive)=0.130 winnerConfidence=0.870 (not routed on)
+                         -> no_positive_observation  (p(positive)=0.13 < 0.35)
+
+provider usage:     in=2109 out=0 total=2109 byModality=[{"modality":"text","tokens":1017},{"modality":"image","tokens":1092}]
+raw provider answers (verbatim):
+{
+  "answers": {
+    "water_stain_appearance": {
+      "confidence": 0.8698129723634787,
+      "noul": 0.13018702763652137,
+      "type": "noul"
+    },
+    "visible_chip": {
+      "confidence": 0.7917043345169,
+      "noul": 0.2082956654831,
+      "type": "noul"
+    },
+    "peeling_finish": {
+      "confidence": 0.8711771397371926,
+      "noul": 0.12882286026280743,
+      "type": "noul"
+    },
+    "visible_crack": {
+      "confidence": 0.8237972424843663,
+      "noul": 0.17620275751563377,
+      "type": "noul"
+    },
+    "surface_quality": {
+      "confidence": 0.9178899490051381,
+      "choice": "assessable",
+      "probabilities": {
+        "blocked": 0.007357094714876067,
+        "unclear": 0.07475295627998582,
+        "assessable": 0.9178899490051381
+      },
+      "type": "choice"
+    }
+  },
+  "usage": {
+    "total_tokens": 2109,
+    "total_input_tokens": 2109,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 1017
+      },
+      {
+        "modality": "image",
+        "tokens": 1092
+      }
+    ],
+    "total_output_tokens": 0
+  },
+  "sdkHttpResponse": {
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
+      "content-encoding": "gzip",
+      "content-type": "application/json",
+      "date": "Sat, 05 Dec 2026 04:04:00 GMT",
+      "server": "scaffolding on HTTPServer2",
+      "server-timing": "gfet4t7; dur=529",
+      "transfer-encoding": "chunked",
+      "vary": "Origin, X-Origin, Referer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "SAMEORIGIN",
+      "x-xss-protection": "0"
+    },
+    "responseInternal": {}
+  }
+}

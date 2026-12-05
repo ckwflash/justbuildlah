@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** implemented; review-fix round 1 applied — AC1 pass with recorded limitations, AC4 blocked on human confirmation of Developer API billing/credit coverage (ticket NOT fully accepted)
 
-- [ ] Clear damage, a clean image, a grout/shadow confusing-negative and blurred footage each produce inspectable classification results that are visibly distinguishable (HDB-CHECKER-TECH-PLAN.md:114)
-- [ ] A confident negative is handled correctly, and missing or blocked answers stay unassessed rather than becoming negatives
-- [ ] Routing uses the category's positive probability, not the generic winner-confidence field; raw answers, question version and routing decision are preserved for audit (HDB-CHECKER-TECH-PLAN.md:70-71)
-- [ ] Model access, the pinned SDK version supporting `decisions.create`, and the billing/credit path are recorded (credits claimable from 10:35 am; Developer API coverage confirmed, not assumed)
-- [ ] The same interface runs against a deterministic recorded-response adapter, so integration tests need no live calls
+- [x] Clear damage, a clean image, a grout/shadow confusing-negative and blurred footage each produce inspectable classification results that are visibly distinguishable (HDB-CHECKER-TECH-PLAN.md:114) — LIVE verified on real Wikimedia Commons photos (`hdb-classifier/fixtures/live-outputs/`); PASS WITH LIMITATIONS: the first grout-shadow pick turned out to be a damaged (positive) image and the first clean pick was quality-false-rejected; both were replaced (CC0 tile wall, CC0 bright room), the superseded runs recorded as limitations in FEASIBILITY.md §4
+- [x] A confident negative is handled correctly, and missing or blocked answers stay unassessed rather than becoming negatives — live confident negatives on peeling-bathroom (stain 0.165, crack 0.256) and clean-surface (all four 0.13–0.21); missing/blocked/broken covered by offline tests incl. blocked-with-valid-answers forcing unassessed
+- [x] Routing uses the category's positive probability, not the generic winner-confidence field; raw answers, question version and routing decision are preserved for audit (HDB-CHECKER-TECH-PLAN.md:70-71) — live transcripts show winner confidence printed but marked `(not routed on)`; offline live-adapter regression tests assert noul-vs-confidence routing
+- [ ] Model access, the pinned SDK version supporting `decisions.create`, and the billing/credit path are recorded (credits claimable from 10:35 am; Developer API coverage confirmed, not assumed) — access + pinned SDK recorded (FEASIBILITY.md §1–2); billing/credit coverage of the Developer API is NOT confirmed: a human must verify the event credits cover Developer API inference before this box can be checked
+- [x] The same interface runs against a deterministic recorded-response adapter, so integration tests need no live calls — 22/22 offline tests pass (incl. zero-network live-adapter regressions)
 
 **Verify:** the four live feasibility images produce inspectable CLI output with distinct, correct-looking routes, and the recorded-response adapter test passes with no network access

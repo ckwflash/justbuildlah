@@ -1,0 +1,119 @@
+{
+  "format": "hdb-classifier-recorded-responses",
+  "synthetic": true,
+  "note": "SYNTHETIC recorded responses for the four feasibility scenarios (clear damage, clean surface, grout/shadow negative, blurred). These are labelled synthetic fixtures, NOT live gemini-decision-1 output. They demonstrate the auditable CLI output shape offline; live feasibility is recorded separately in FEASIBILITY.md.",
+  "scenarios": [
+    {
+      "matchRef": "fixture:clear-damage",
+      "label": "SYNTHETIC clear damage: assessable frame, chip positive at 0.91",
+      "synthetic": true,
+      "response": {
+        "answers": {
+          "surface_quality": {
+            "type": "choice",
+            "choice": "assessable",
+            "confidence": 0.97,
+            "probabilities": { "assessable": 0.97, "unclear": 0.02, "blocked": 0.01 }
+          },
+          "visible_crack": { "type": "noul", "noul": 0.12, "confidence": 0.88 },
+          "visible_chip": { "type": "noul", "noul": 0.91, "confidence": 0.91 },
+          "peeling_finish": { "type": "noul", "noul": 0.05, "confidence": 0.95 },
+          "water_stain_appearance": { "type": "noul", "noul": 0.03, "confidence": 0.97 }
+        },
+        "usage": {
+          "total_input_tokens": 1180,
+          "total_output_tokens": 0,
+          "total_tokens": 1180,
+          "input_tokens_by_modality": [
+            { "modality": "text", "tokens": 260 },
+            { "modality": "image", "tokens": 920 }
+          ]
+        }
+      }
+    },
+    {
+      "matchRef": "fixture:clean-surface",
+      "label": "SYNTHETIC clean surface: confident negatives, winner confidence ~0.97 must NOT route to candidate",
+      "synthetic": true,
+      "response": {
+        "answers": {
+          "surface_quality": {
+            "type": "choice",
+            "choice": "assessable",
+            "confidence": 0.98,
+            "probabilities": { "assessable": 0.98, "unclear": 0.01, "blocked": 0.01 }
+          },
+          "visible_crack": { "type": "noul", "noul": 0.02, "confidence": 0.98 },
+          "visible_chip": { "type": "noul", "noul": 0.03, "confidence": 0.97 },
+          "peeling_finish": { "type": "noul", "noul": 0.02, "confidence": 0.98 },
+          "water_stain_appearance": { "type": "noul", "noul": 0.04, "confidence": 0.96 }
+        },
+        "usage": {
+          "total_input_tokens": 1150,
+          "total_output_tokens": 0,
+          "total_tokens": 1150,
+          "input_tokens_by_modality": [
+            { "modality": "text", "tokens": 255 },
+            { "modality": "image", "tokens": 895 }
+          ]
+        }
+      }
+    },
+    {
+      "matchRef": "fixture:grout-shadow",
+      "label": "SYNTHETIC grout/shadow confusing negative: crack in middle band 0.52 -> needs closer look",
+      "synthetic": true,
+      "response": {
+        "answers": {
+          "surface_quality": {
+            "type": "choice",
+            "choice": "assessable",
+            "confidence": 0.93,
+            "probabilities": { "assessable": 0.93, "unclear": 0.05, "blocked": 0.02 }
+          },
+          "visible_crack": { "type": "noul", "noul": 0.52, "confidence": 0.52 },
+          "visible_chip": { "type": "noul", "noul": 0.08, "confidence": 0.92 },
+          "peeling_finish": { "type": "noul", "noul": 0.11, "confidence": 0.89 },
+          "water_stain_appearance": { "type": "noul", "noul": 0.22, "confidence": 0.78 }
+        },
+        "usage": {
+          "total_input_tokens": 1170,
+          "total_output_tokens": 0,
+          "total_tokens": 1170,
+          "input_tokens_by_modality": [
+            { "modality": "text", "tokens": 258 },
+            { "modality": "image", "tokens": 912 }
+          ]
+        }
+      }
+    },
+    {
+      "matchRef": "fixture:blurred",
+      "label": "SYNTHETIC blurred image: quality unclear, low defect scores stay unassessed",
+      "synthetic": true,
+      "response": {
+        "answers": {
+          "surface_quality": {
+            "type": "choice",
+            "choice": "unclear",
+            "confidence": 0.88,
+            "probabilities": { "assessable": 0.06, "unclear": 0.88, "blocked": 0.06 }
+          },
+          "visible_crack": { "type": "noul", "noul": 0.18, "confidence": 0.82 },
+          "visible_chip": { "type": "noul", "noul": 0.09, "confidence": 0.91 },
+          "peeling_finish": { "type": "noul", "noul": 0.05, "confidence": 0.95 },
+          "water_stain_appearance": { "type": "noul", "noul": 0.3, "confidence": 0.7 }
+        },
+        "usage": {
+          "total_input_tokens": 1100,
+          "total_output_tokens": 0,
+          "total_tokens": 1100,
+          "input_tokens_by_modality": [
+            { "modality": "text", "tokens": 258 },
+            { "modality": "image", "tokens": 842 }
+          ]
+        }
+      }
+    }
+  ]
+}
