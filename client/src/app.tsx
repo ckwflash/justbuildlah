@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { VoicePanel } from './voice-panel';
+import { CoachingPanel } from './coaching-panel';
 
 export const APP_SHELL_TITLE = 'Scam Gym';
 export const SIMULATION_DISCLOSURE =
@@ -640,6 +641,13 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
               ))}
             </ul>
           </section>
+        ) : null}
+
+        {/* Ticket06 coaching: terminal-only, learner-initiated. No model call
+            happens until the learner clicks Get coaching; failures degrade to
+            the authored fallback inside the service. */}
+        {complete && view.missionId ? (
+          <CoachingPanel missionId={view.missionId} missionEnded />
         ) : null}
 
         {error ? (

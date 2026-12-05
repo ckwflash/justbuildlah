@@ -5,6 +5,7 @@
 
 import { buildDebrief, type DebriefResult, type DebriefInput } from './mission-results';
 import { CallScheduler, type SchedulerEvent, type CallSchedulerView } from './call-scheduler';
+import { generateVariation } from './mission-variation';
 
 export const SIMULATION_DISCLOSURE =
   'Training simulation — all people and organisations are fictional.';
@@ -287,6 +288,26 @@ const CHECKLIST_LABELS = {
  * must judge the content, not the key.
  */
 const NEUTRAL_REQUEST_IDS = ['request-1', 'request-2', 'request-3', 'request-4'] as const;
+
+/**
+ * Ticket06: AUTHORED dependency edges for schedule variation, indexed by
+ * encounter id. Empty by design — the four encounters carry no required
+ * relative order in the authoring (the official-fee prerequisites are a
+ * PORTAL rule, not a call order), so variation is free to shuffle all four.
+ * If a future encounter ever requires another to ring first, its edge is
+ * authored here — never invented at variation time.
+ */
+const ENCOUNTER_PREREQUISITES: Record<string, readonly string[]> = {};
+
+/** Deterministic 32-bit FNV-1a over a string (server-owned seeds only). */
+export function missionVoiceSeed(missionId: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < missionId.length; i++) {
+    hash ^= missionId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
 
 export const ENCOUNTERS: EncounterAuthoring[] = [
   {
@@ -691,8 +712,26 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
   /** Lazily create the scheduler once the mission leaves briefing. */
   function ensureScheduler(): void {
     if (!s.schedulerInstance) {
+      // Ticket06 replay variation: the encounter ORDER is varied per mission
+      // via generateVariation under a server-owned seed (FNV-1a of the
+      // random mission id), using ONLY authored dependency edges — the
+      // encounters have no required relative order beyond "all four are
+      // offered exactly once", so no invented ordering is smuggled in. The
+      // variation's voice styles are informational only here (the actual
+      // per-call voice comes from caller-voices in the adapter); the
+      // scheduler still enforces a single live call, so audio never
+      // overlaps by construction.
+      const variation = generateVariation(
+        ENCOUNTERS.map((e) => ({ id: e.id as string, ...(ENCOUNTER_PREREQUISITES[e.id as string] ? { prerequisites: ENCOUNTER_PREREQUISITES[e.id as string]! } : {}) })),
+        ENCOUNTERS.map((e) => ({ name: e.displayLabel })),
+        missionVoiceSeed(s.missionId),
+      );
+      const ordered = variation.order.map((item) => {
+        const enc = ENCOUNTERS.find((e) => e.id === item.id)!;
+        return { encounterId: enc.id as string, displayLabel: enc.displayLabel };
+      });
       s.schedulerInstance = new CallScheduler(
-        ENCOUNTERS.map((e) => ({ encounterId: e.id as string, displayLabel: e.displayLabel })),
+        ordered,
         {
           ringTimeoutMs: RING_TIMEOUT_MS,
           maxCallDurationMs: ACTIVE_CALL_CAP_MS,
@@ -1142,6 +1181,18 @@ function touch(id: string): RetainedSession | undefined {
 
 export function createSession(): MissionSession {
   const session = createMissionSession();
+  sessions.set(session.missionId, { session, lastActivityMs: Date.now() });
+  pruneRetainedSessions();
+  return session;
+}
+
+/**
+ * Test-only seam (ticket06 variation): register a session with a caller-chosen
+ * mission id, so integration tests can pin the seed-varied encounter order.
+ * The id is still server-owned; the browser can never set it.
+ */
+export function registerMissionSession(missionId: string): MissionSession {
+  const session = createMissionSession(missionId);
   sessions.set(session.missionId, { session, lastActivityMs: Date.now() });
   pruneRetainedSessions();
   return session;

@@ -2,7 +2,9 @@ import { createServer as createHttpServer } from 'node:http';
 import {
   allSessions,
   createSession,
+  createMissionSession,
   getSession,
+  registerMissionSession,
   MissionError,
   type EncounterId,
   type ClassificationLabel,
@@ -10,6 +12,7 @@ import {
 } from './mission';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { createCoachingService, type CoachingService } from './coaching-service.js';
 import { attachVoiceBridge, type VoiceBridge } from './voice-bridge.js';
 import { FakeVoiceProvider, GeminiLiveVoiceProvider, type VoiceProvider } from './voice-provider.js';
 import { createMissionVoiceAdapter } from './mission-voice-adapter.js';
@@ -64,6 +67,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.json': 'application/json',
   '.ico': 'image/x-icon',
 };
@@ -93,10 +97,22 @@ export interface ServerOptions {
    * connections get a neutral configuration error (never fake success).
    */
   voiceProvider?: VoiceProvider;
+  /**
+   * Injectable coaching generator for offline HTTP tests. Default: the Gemini
+   * coaching adapter (null without GEMINI_API_KEY → authored fallback with no
+   * invented quotes; the text app and coaching route still work).
+   */
+  coachingGenerator?: import('./coaching.js').CoachingGenerator | null;
+  /**
+   * Test-only override for the next new mission's id (and hence its seed-varied
+   * encounter order). Server-owned either way: never a browser parameter.
+   */
+  nextMissionId?: string;
 }
 
 export function createServer(options: ServerOptions = {}): import('node:http').Server & {
   voiceBridge: VoiceBridge;
+  coachingService: CoachingService;
 } {
   const timers = options.timerDriver ?? defaultTimerDriver();
   const tickIntervalMs = options.tickIntervalMs ?? TICK_INTERVAL_MS;
@@ -107,7 +123,7 @@ export function createServer(options: ServerOptions = {}): import('node:http').S
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
-    if (await handleMissionApi(req, res, url, timers, tickIntervalMs, voiceBridge)) return;
+    if (await handleMissionApi(req, res, url, timers, tickIntervalMs, voiceBridge, coachingService, options.nextMissionId)) return;
     // Static assets, then SPA fallback to the app shell.
     const filePath = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (await serveStatic(res, filePath)) return;
@@ -118,6 +134,18 @@ export function createServer(options: ServerOptions = {}): import('node:http').S
   server.on('close', () => {
     timers.stopAll();
     voiceBridge.close();
+    // Coaching cache + in-flight promises: bounded resources released on
+    // shutdown, mirroring the bridge's own idempotent teardown.
+    coachingService.dispose();
+  });
+  const coachingService = createCoachingService({
+    // Trusted seam: the same session registry the mission routes use.
+    resolveMission: (id) => getSession(id)?.getState(),
+    // Retained final transcript spans from the bridge's ended sessions.
+    getEndedVoiceSessions: () => voiceBridge.endedSessions,
+    // Injectable for offline tests; default is the Gemini adapter, null
+    // without a runtime key → authored fallback, never invented quotes.
+    ...(options.coachingGenerator !== undefined ? { generator: options.coachingGenerator } : {}),
   });
   const voiceBridge = attachVoiceBridge(server, {
     provider: options.voiceProvider ?? lazyGeminiProvider(),
@@ -144,7 +172,7 @@ export function createServer(options: ServerOptions = {}): import('node:http').S
     }
     return httpClose(callback);
   };
-  return Object.assign(server, { voiceBridge, close: closeWithBridge });}
+  return Object.assign(server, { voiceBridge, coachingService, close: closeWithBridge });}
 
 /**
  * Live deployment: the provider is created lazily so a missing GEMINI_API_KEY
@@ -266,6 +294,8 @@ async function handleMissionApi(
   timers: TimerDriver,
   tickIntervalMs: number,
   voiceBridge: VoiceBridge,
+  coachingService: CoachingService,
+  nextMissionId?: string,
 ): Promise<boolean> {
   const match = /^\/api\/mission(?:\/([A-Za-z0-9-]+)(?:\/([a-z-]+))?)?$/.exec(url.pathname);
   if (!match) return false;
@@ -277,7 +307,9 @@ async function handleMissionApi(
         sendJson(res, 503, { error: 'too many active missions' });
         return true;
       }
-      const session = createSession();
+      const session = nextMissionId
+        ? registerMissionSession(nextMissionId)
+        : createSession();
       // The world advances server-side: one bounded timer per session keeps
       // rings expiring and calls progressing without browser requests.
       timers.start(session.missionId, () => {
@@ -299,6 +331,23 @@ async function handleMissionApi(
     const sub = match[2] ?? '';
     if (req.method === 'GET' && sub === '') {
       sendJson(res, 200, session.getState());
+      return true;
+    }
+    if (req.method === 'POST' && sub === 'coaching') {
+      // Terminal-only coaching (ticket06): the service owns the guard —
+      // unknown missions and non-terminal states reject before any model
+      // call; generator problems degrade to the authored fallback inside
+      // buildCoaching. Bounded by the service's own timeout + cache.
+      try {
+        const result = await coachingService.get(session.missionId);
+        sendJson(res, 200, result);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'CoachingError') {
+          sendJson(res, 400, { error: err.message });
+          return true;
+        }
+        sendJson(res, 500, { error: 'coaching failed' });
+      }
       return true;
     }
     if (req.method !== 'POST') {

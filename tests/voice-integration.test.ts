@@ -8,7 +8,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { createServer, type ServerOptions, type TimerDriver } from '../server/src/index';
-import { resetSessions } from '../server/src/mission';
+import { resetSessions, missionVoiceSeed, ENCOUNTERS } from '../server/src/mission';
+import { generateVariation } from '../server/src/mission-variation';
 import { ACTIVE_CALL_CAP_MS } from '../server/src/mission';
 import {
   FakeVoiceProvider,
@@ -88,6 +89,24 @@ interface VoiceProviderLike {
   openCall(config: never, onEvent: never): unknown;
 }
 
+/**
+ * A mission id whose authored seed schedules the given encounter first —
+ * lets AC10-style tests name call-a while the order stays server-owned.
+ */
+function missionIdWhereFirstIs(encounterId: string): string {
+  const candidates = ENCOUNTERS.map((e) => e.id as string);
+  for (let n = 0; n < 500; n++) {
+    const candidate = `vi-${encounterId}-${n}`;
+    const order = generateVariation(
+      candidates.map((id) => ({ id })),
+      candidates.map((id) => ({ name: id })),
+      missionVoiceSeed(candidate),
+    ).order.map((o) => o.id);
+    if (order[0] === encounterId) return candidate;
+  }
+  throw new Error(`no mission id rings ${encounterId} first`);
+}
+
 async function startServer(options: Partial<ServerOptions> & { useLazyDefaultProvider?: boolean } = {}): Promise<Started> {
   const provider = options.useLazyDefaultProvider
     ? undefined // let createServer build its lazy GEMINI_API_KEY provider
@@ -156,7 +175,8 @@ function collect(ws: WebSocket, sink: VoiceProviderEvent[]): void {
 
 describe('ticket04 backend integration: server + bridge + mission engine', () => {
   it('voice start on the ringing call-a answers it and returns authored-ready session', async () => {
-    const env = await startServer();
+    // Pin the varied order so call-a rings first.
+    const env = await startServer({ nextMissionId: missionIdWhereFirstIs('call-a') });
     const { status, json } = await post(env.url, '/api/mission');
     expect(status).toBe(201);
     const missionId = json['missionId'] as string;
@@ -521,12 +541,14 @@ describe('ticket04 backend integration: server + bridge + mission engine', () =>
   });
 
   it('after a provider failure the SAME encounter can be retried over voice (AC10)', async () => {
-    const env = await startServer();
+    // Pin the seed-varied order so call-a rings first (AC10 names call-a).
+    const missionId = missionIdWhereFirstIs('call-a');
+    const env = await startServer({ nextMissionId: missionId });
     const { json } = await post(env.url, '/api/mission');
-    const missionId = json['missionId'] as string;
-    env.timers.tickSession(missionId);
+    const usedId = json['missionId'] as string;
+    env.timers.tickSession(usedId);
     const fetchView = async () =>
-      (await (await fetch(`${env.url}/api/mission/${missionId}`)).json()) as Record<string, unknown>;
+      (await (await fetch(`${env.url}/api/mission/${usedId}`)).json()) as Record<string, unknown>;
     const view = await fetchView();
     const callId = ((view['scheduler'] as Record<string, unknown>)['current'] as Record<string, unknown>)[
       'callId'
@@ -540,7 +562,7 @@ describe('ticket04 backend integration: server + bridge + mission engine', () =>
       failAfterChunks: 1,
       failureMessage: 'simulated provider failure',
     });
-    const first = await startVoice(env.url, missionId, callId);
+    const first = await startVoice(env.url, usedId, callId);
     const firstFrames: VoiceProviderEvent[] = [];
     collect(first, firstFrames);
     first.send(JSON.stringify({ type: 'audio', data: Buffer.alloc(320).toString('base64') }));
@@ -561,13 +583,13 @@ describe('ticket04 backend integration: server + bridge + mission engine', () =>
     // Retry: the encounter re-queues and rings again (timer tick delivers
     // it); a fresh voice session on the re-rung call gets a working script
     // and reaches 'ready'.
-    env.timers.tickSession(missionId);
+    env.timers.tickSession(usedId);
     const reRung = await fetchView();
     const reRungCurrent = (reRung['scheduler'] as Record<string, unknown>)['current'] as Record<string, unknown> | null;
     expect(reRungCurrent).not.toBeNull();
     expect(reRungCurrent!['encounterId']).toBe('call-a');
     env.provider.setScript(reRungCurrent!['callId'] as string, { captions: ['Hello again'], audioChunks: [] });
-    const retry = await startVoice(env.url, missionId, reRungCurrent!['callId'] as string);
+    const retry = await startVoice(env.url, usedId, reRungCurrent!['callId'] as string);
     expect((retry as WebSocket & { firstReply: { type: string } }).firstReply.type).toBe('ready');
     retry.close();
     await waitClose(retry);

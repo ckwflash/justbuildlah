@@ -221,9 +221,7 @@ describe('explicit approvals only (AC5)', () => {
 describe('neutral receipts vs hidden harm ledger (AC7, AC8 partial)', () => {
   it('during play the learner sees only neutral receipts and budget changes, never harm kinds or truth', () => {
     const s = start();
-    s.tick(); // registration desk call rings
-    s.hangUp(); // decline; its card stays pending
-    s.tick(); // expedited approval desk (scam) rings
+    deliverAll(s); // variation: ring all four; every card is pending
     const scamReqId = requestIdFor('Expedited approval desk');
     const v = s.approveRequest(scamReqId);
     expect(v.state).not.toBe('complete');

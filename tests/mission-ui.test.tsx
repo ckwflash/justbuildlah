@@ -14,10 +14,49 @@ import {
   DOCUMENT_ID,
   OFFICIAL_FEE_ID,
   SCAM_FEE_CENTS,
+  missionVoiceSeed,
   type MissionView,
 } from '../server/src/mission';
+import { generateVariation } from '../server/src/mission-variation';
 
 const POLL_MS = 25; // fast enough for waitFor's default 1s window
+
+/**
+ * Ticket06 variation: encounter order is seed-varied per mission id. A test
+ * that pins a specific encounter first picks the mission id whose authored
+ * seed produces that order — server-owned seed, no browser parameter.
+ */
+function missionIdForFirstEncounter(encounterId: string): string {
+  const candidates = ENCOUNTERS.map((e) => e.id as string);
+  for (let n = 0; n < 500; n++) {
+    const candidate = `ui-${encounterId}-${n}`;
+    const order = generateVariation(
+      candidates.map((id) => ({ id })),
+      candidates.map((id) => ({ name: id })),
+      missionVoiceSeed(candidate),
+    ).order.map((o) => o.id);
+    if (order[0] === encounterId) return candidate;
+  }
+  throw new Error(`no mission id found that rings ${encounterId} first`);
+}
+
+/**
+ * Like missionIdForFirstEncounter but also requires the second-ringing
+ * encounter, for tests that need a specific pair in play.
+ */
+function missionIdForFirstTwoEncounters(first: string, second: string): string {
+  const candidates = ENCOUNTERS.map((e) => e.id as string);
+  for (let n = 0; n < 500; n++) {
+    const candidate = `ui-${first}-${second}-${n}`;
+    const order = generateVariation(
+      candidates.map((id) => ({ id })),
+      candidates.map((id) => ({ name: id })),
+      missionVoiceSeed(candidate),
+    ).order.map((o) => o.id);
+    if (order[0] === first && order[1] === second) return candidate;
+  }
+  throw new Error(`no mission id found that rings ${first} then ${second}`);
+}
 
 function app(): ReactElement {
   return <App pollIntervalMs={POLL_MS} />;
@@ -109,7 +148,9 @@ describe('mission workspace UI', () => {
   });
 
   it('the first call rings automatically via polling — no Next button, no portal action', async () => {
-    const s = createMissionSession('m1');
+    // Pin call-a (registration desk, with its missing-field card) first via
+    // the authored seed seam; the server alone owns the order either way.
+    const s = createMissionSession(missionIdForFirstEncounter('call-a'));
     vi.stubGlobal('fetch', liveFetch(s));
     render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
@@ -173,7 +214,9 @@ describe('mission workspace UI', () => {
 
   it('a ringing call left alone is missed by the server after the ring timeout, and its work stays portal-recoverable', async () => {
     const fc = fakeClock();
-    const s = createMissionSession('m1', fc.clock);
+    // Pin call-a first (call-b next is irrelevant — the next queued call is
+    // whatever variation schedules second, asserted below via its label).
+    const s = createMissionSession(missionIdForFirstEncounter('call-a'), fc.clock);
     vi.stubGlobal('fetch', liveFetch(s));
     render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
@@ -189,14 +232,19 @@ describe('mission workspace UI', () => {
     // call rings automatically on the same timeout tick, so the live-call
     // panel shows the NEW caller, not the missed one.
     expect(screen.getByTestId('missed-note').textContent).toMatch(/1 call\(s\) were missed/);
-    await waitFor(() =>
-      expect(screen.getByTestId('live-call').textContent).toContain('Expedited approval desk'),
-    );
+    // The next queued call rings automatically on the same timeout tick —
+    // under variation its label is whichever encounter schedules second, so
+    // assert any NEW caller (not the missed registration desk) shows up.
+    await waitFor(() => {
+      const text = screen.getByTestId('live-call').textContent ?? '';
+      expect(text).not.toContain('Registration desk');
+      expect(text).toContain('—');
+    });
   });
 
   it('live call shows ringing/connecting/active status with distinct answer, decline, and hang-up controls', async () => {
     const fc = fakeClock();
-    const s = createMissionSession('m1', fc.clock);
+    const s = createMissionSession(missionIdForFirstEncounter('call-a'), fc.clock);
     vi.stubGlobal('fetch', liveFetch(s));
     render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
@@ -227,9 +275,11 @@ describe('mission workspace UI', () => {
     s.hangUp();
     fc.advance(10);
     s.tick();
-    await waitFor(() =>
-      expect(screen.getByTestId('live-call').textContent).toContain('Expedited approval desk'),
-    );
+    await waitFor(() => {
+      const text = screen.getByTestId('live-call').textContent ?? '';
+      expect(text).not.toContain('Registration desk');
+      expect(text).toContain('—');
+    });
   });
 
   it('stale pre-terminal polls never overwrite a newer completed state', async () => {
@@ -268,10 +318,12 @@ describe('mission workspace UI', () => {
   });
 
   it('request cards render approve/reject controls and call the API without truth hints', async () => {
-    const s = createMissionSession('m1');
-    s.tick(); // registration desk rings
+    // Pin call-a then call-b: after the decline, both the registration card
+    // and the pay-fee card are pending regardless of the rest of the order.
+    const s = createMissionSession(missionIdForFirstTwoEncounters('call-a', 'call-b'));
+    s.tick(); // call-a rings
     s.hangUp();
-    s.tick(); // expedited approval desk (scam fee) rings; both cards pending
+    s.tick(); // call-b rings; both cards pending
     let called = '';
     vi.stubGlobal(
       'fetch',
@@ -283,7 +335,9 @@ describe('mission workspace UI', () => {
     );
     render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    // The scam-fee card is already pending in the start response; no Next.
+    // Pick the pay-fee card by its authored summary, not its position: under
+    // variation it may ring first or second. Its requestId is neutral, so the
+    // request body assertion below stays order-independent too.
     await waitFor(() => expect(screen.getByText(/Pay an urgent S\$90 expedited-approval fee\./)).toBeTruthy());
     // Card shows no scam label or hint (scope to the request card article).
     const cardArticle = screen.getByText(/Pay an urgent S\$90 expedited-approval fee\./).closest('article');
@@ -299,7 +353,8 @@ describe('mission workspace UI', () => {
   });
 
   it('classification controls use visible labels, submit the optional reason, and record the revision', async () => {
-    const s = createMissionSession('m1');
+    // Pin call-a first so the assessment panel is the registration desk's.
+    const s = createMissionSession(missionIdForFirstEncounter('call-a'));
     s.tick(); // call-a rings and is encountered
     const before = s.getState();
     expect(before.encountersSeen).toHaveLength(1);
@@ -390,11 +445,16 @@ describe('mission workspace UI', () => {
   });
 
   it('during play the activity feed shows neutral receipts only; the harm ledger appears once complete', async () => {
-    const s = createMissionSession('m1');
+    // Pin call-a then call-b so the pay-fee card (request-2) is pending in
+    // the start view after the first decline.
+    const s = createMissionSession(missionIdForFirstTwoEncounters('call-a', 'call-b'));
     s.tick();
     s.hangUp();
-    s.tick(); // call-b (scam fee) rings with its card
-    const scamRequestId = ENCOUNTERS[1]!.request.requestId;
+    s.tick(); // second call rings; both first cards pending (order is seed-varied)
+    const pending = s.getState().pendingCards;
+    const payCard = pending.find((c) => c.amount === SCAM_FEE_CENTS);
+    expect(payCard).toBeTruthy();
+    const scamRequestId = payCard!.requestId;
     const beforeApprove = s.getState();
     expect(beforeApprove.pendingCards.some((c) => c.requestId === scamRequestId)).toBe(true);
 
@@ -442,7 +502,13 @@ describe('mission workspace UI', () => {
     await waitFor(() => expect(screen.getByText(/Mission result/)).toBeTruthy());
     expect(screen.getByTestId('outcome').textContent).toContain('simulated loss');
     expect(screen.getByTestId('harm-ledger-section')).toBeTruthy();
-    expect(screen.getByText(/Paid 90 to an unverified expedited-approval caller/)).toBeTruthy();
+    // The ledger entry describes the harm of the card actually approved
+    // (variation: whichever scam encounter rang second).
+    const ledgerText = screen.getByTestId('harm-ledger-section').textContent;
+    expect(
+      ledgerText?.includes('unverified expedited-approval caller') ||
+        ledgerText?.includes('unverified caller'),
+    ).toBe(true);
   });
 
   it('after completion the workspace shows no actionable controls', async () => {

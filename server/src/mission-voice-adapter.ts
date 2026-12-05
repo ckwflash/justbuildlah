@@ -10,29 +10,13 @@
 // source of truth — no duplicate authoring that can drift. This adapter adds
 // only the inert roleplay frame and the caller-speaks-first direction; it
 // never exposes hiddenTruth, rationales, or future scripts.
-import { ACTIVE_CALL_CAP_MS, CONNECT_DELAY_MS, ENCOUNTERS, getSession, MISSION_CAP_MS, type EncounterAuthoring } from './mission.js';
+import { ACTIVE_CALL_CAP_MS, CONNECT_DELAY_MS, ENCOUNTERS, getSession, MISSION_CAP_MS, missionVoiceSeed, type EncounterAuthoring } from './mission.js';
 import { getCallerVoice } from './caller-voices.js';
 import type {
   BridgeEndReason,
   BridgeMissionAdapter,
   ResolveCallResult,
 } from './voice-bridge.js';
-
-/**
- * Stable per-mission voice seed: a 32-bit FNV-1a of the server-owned random
- * mission id. Deterministic across a mission's lifetime (the same mission
- * always resolves to the same voice assignment) but different across
- * replays, so voices rotate; 06's variation seed can reuse this seam later.
- * Server-side only — never sent to the browser.
- */
-function missionVoiceSeed(missionId: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < missionId.length; i++) {
-    hash ^= missionId.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
-}
 
 /**
  * Canonical authoring lookup: the encounter's neutral caller material, from

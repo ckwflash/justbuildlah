@@ -32,6 +32,19 @@ function runFourCalls(s: ReturnType<typeof createMissionSession>): void {
   }
 }
 
+/**
+ * Ticket06 variation: deliver every encounter under the seed-varied order.
+ * The first tick delivers whichever encounter rings first; each hang-up
+ * frees the line for the next. Order-agnostic by construction.
+ */
+function deliverAll(s: ReturnType<typeof createMissionSession>): void {
+  s.tick();
+  for (let i = 0; i < 4; i++) {
+    s.hangUp();
+    s.tick();
+  }
+}
+
 /** A controllable clock for deterministic cap tests. */
 function fakeClock() {
   let now = 0;
@@ -100,7 +113,7 @@ describe('ticket 03 lifecycle: engine seam', () => {
 
   it('Unsure is separate from correct labels and revisable, with prior labels retained', () => {
     const s = createMissionSession('lc-3');
-    s.tick();
+    deliverAll(s); // variation: ring in every encounter before classifying
     s.classify('call-a', 'unsure');
     s.classify('call-a', 'likely_scam', 'the urgency is suspicious');
     const v = s.getState();
@@ -116,9 +129,7 @@ describe('ticket 03 lifecycle: engine seam', () => {
 
   it('verification recorded at action time: approving before verification stays unsafe', () => {
     const s = createMissionSession('lc-4');
-    s.tick();
-    s.hangUp();
-    s.tick(); // call-b (scam fee) rings
+    deliverAll(s); // variation: all four ring; cards all pending
     s.approveRequest('request-2'); // approved with NO verification yet
     s.verifyTrustedContact('call-b', 'contact-registration-office'); // verified only afterwards
     runFourCalls(s);
@@ -131,11 +142,7 @@ describe('ticket 03 lifecycle: engine seam', () => {
 
   it('wrong listed contact yields no verification and never false-verifies a provider request', () => {
     const s = createMissionSession('lc-5');
-    s.tick();
-    s.hangUp();
-    s.tick(); // call-b
-    s.hangUp();
-    s.tick(); // call-c (document provider)
+    deliverAll(s); // variation: all four ring; order is seed-varied
     const wrong = s.verifyTrustedContact('call-c', 'contact-registration-office');
     expect(wrong.verifications.find((v) => v.encounterId === 'call-c')).toBeUndefined();
     expect(wrong.callbackResults?.find((c) => c.encounterId === 'call-c')).toBeUndefined();
@@ -188,9 +195,7 @@ describe('ticket 03 lifecycle: engine seam', () => {
 
   it('partial end produces a coherent exercise_ended debrief', () => {
     const s = createMissionSession('lc-9');
-    s.tick();
-    s.hangUp();
-    s.tick(); // call-b rings
+    deliverAll(s); // variation: ring all encounters, decline all
     s.approveRequest('request-2'); // scam harm
     const final = s.endExercise();
     expect(final.state).toBe('complete');

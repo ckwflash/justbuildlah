@@ -49,9 +49,10 @@ async function clickIfAvailable(locator: ReturnType<Page['getByRole']>, timeoutM
 }
 
 /**
- * Reach the debrief either way: portal work can AUTO-COMPLETE the mission
- * (End-exercise button then disappears and the debrief renders on its own),
- * so only click End exercise while it still exists.
+ * Reach the debrief either way: the mission now completes only when the
+ * checklist is done AND all four encounters have been offered (ticket05
+ * AC2 fix), so no portal action can end it early — End exercise remains
+ * available until the learner or the mission cap ends it.
  */
 async function finishToDebrief(page: Page) {
   const endBtn = page.getByRole('button', { name: /End exercise and see results/i });
@@ -135,10 +136,14 @@ test('full path: legitimate call answered, verified via directory, classified, s
   const authorise = page.getByRole('button', { name: /^Authorise document: / });
   if (await authorise.isVisible().catch(() => false)) await authorise.click();
 
-  // The scam request (expedited-approval fee) rings after call-a frees the
-  // line: poll for its request card and REJECT it, race-safe.
+  // The scam request cards ring as slots free up (variation may bring the
+  // expedited-approval fee or the login-code request at any position): poll
+  // for EITHER scam card and REJECT it, race-safe. The full path only needs
+  // one explicit scam rejection; the others are covered by the all-four test.
   const scamRejected = await pollUntil(page, async () => {
-    const scamCard = page.locator('article.request-card', { hasText: /expedited/i });
+    const scamCard = page
+      .locator('article.request-card', { hasText: /expedited-approval fee|login code/i })
+      .first();
     if (await scamCard.isVisible().catch(() => false)) {
       return clickIfAvailable(scamCard.getByRole('button', { name: 'Reject', exact: true }));
     }
@@ -195,6 +200,40 @@ test('reject all calls but verify independently: mission still succeeds with deb
   // Spec: rejecting all callers but verifying + completing work is valid.
   await expect(page.getByTestId('outcome')).toContainText(/Registration completed/i);
   await page.screenshot({ path: 'e2e-artifacts/debrief-reject-all.png', fullPage: true });
+});
+
+test('full path offers all four encounters and completes via the checklist (AC2)', async ({ page }) => {
+  await startMission(page);
+
+  const answer = page.getByRole('button', { name: 'Answer call' });
+  const hangUp = page.getByRole('button', { name: /Hang up|Decline call/ });
+
+  // Offer every call the scheduler brings (one at a time, never overlapping):
+  // answer and immediately hang up, so all four encounters get their turn.
+  // Progress is read from the assessments section, which lists every
+  // encounter seen so far (public labels only — no hidden ids).
+  const offered = new Set<string>();
+  await pollUntil(page, async () => {
+    if (await answer.isVisible().catch(() => false)) {
+      if (!(await clickIfAvailable(answer, 2_500))) return false;
+      await expect(page.getByTestId('live-call')).toBeVisible();
+      await clickIfAvailable(hangUp, 5_000);
+    }
+    const seen = page.locator('.assessment h3');
+    const count = await seen.count().catch(() => 0);
+    for (let i = 0; i < count; i++) {
+      const label = ((await seen.nth(i).textContent().catch(() => '')) ?? '').trim();
+      if (label) offered.add(label);
+    }
+    return offered.size >= 4;
+  });
+  expect(offered.size, `all four encounters must be offered, saw: ${[...offered].join(' | ')}`).toBe(4);
+
+  // Finish through the checklist to the debrief.
+  await finishToDebrief(page);
+  await expect(page.getByTestId('debrief-section')).toBeVisible();
+  await expect(page.getByTestId('outcome')).toBeVisible();
+  await page.screenshot({ path: 'e2e-artifacts/debrief-all-four.png', fullPage: true });
 });
 
 test('partial End exercise mid-mission produces final debrief (AC11)', async ({ page }) => {

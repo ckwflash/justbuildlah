@@ -63,3 +63,13 @@ Loop improvement: review real epoch timestamps as well as zero-based fake clocks
 Ticket 05 is deployed as revision `scam-gym-00003-njm`, serving `ff9659d`. `LIVE_VOICE=1 BASE_URL=https://scam-gym-455239538411.asia-southeast1.run.app npx playwright test` passes all nine tests in 32 seconds, including actual Gemini audio/visible captions and hang-up cleanup. The four native voice configurations were separately provider-smoke-tested. A two-caller live recording is being prepared as rehearsal evidence.
 
 Release blocker: `gh repo view ckwflash/justbuildlah --json isPrivate,viewerPermission` reports `isPrivate: true`, `viewerPermission: WRITE`. The public-repository submission criterion requires an administrator; this was escalated to the coordinator. A licence file cannot resolve repository visibility.
+
+## Ticket 06 — optional coaching, replay variation, accessibility
+
+Mission scheduling now consumes seeded topological variation, keeping all four authored encounters and single-call scheduling. Voice assignments use the same server-owned replay seed. The terminal-only coaching route and explicit Get coaching panel use deterministic debrief facts plus retained final transcript spans. Quotes must exactly match retained evidence; missing transcripts, invalid generated quotes, provider errors or deadlines yield authored explanations without invented quotations. The optional Gemini text adapter does not judge correctness.
+
+Review caught two important mapping errors: bridge call IDs such as `call-1` must not be filtered against authored IDs such as `call-a`, and unclassified calls must not become learner-selected Unsure classifications. Regression coverage now uses actual bridge ID shapes. Response bodies, transcript spans, cache count and retention are bounded. The route rejects non-terminal requests before any model work.
+
+Validation at review: typecheck passes; the working tree has 419 passing tests with one failure isolated to the separate, uncommitted tutorial test's accidental second mount. The ticket 06 commit is verified independently of that lane. Responsive styles and reduced-motion caller portraits were already verified at 360px in the deployed ticket 05 build. Final combined browser checks follow the functional tutorial mount and design-branch merge.
+
+Owner cancelled demo-video work at 15:05; partial local recording artifacts are not a remaining delivery requirement. Priority is the live game, Tutorial/Play functionality, optional ready visual merge, and the final green deployment before 15:30 freeze.
