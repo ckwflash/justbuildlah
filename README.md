@@ -2,7 +2,7 @@
 
 A browser training game: complete an everyday task while deciding which incoming calls to trust. See `docs/specs/scam-gym.md` for the full specification.
 
-**Live voice game:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Start a mission, choose **Answer by voice** when a caller rings, and allow microphone access. Four fictional callers have distinct voices and portraits; Gemini Live supplies audio and captions.
+**Live voice game:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Choose **PLAY** for the game or **TUTORIAL** for a walkthrough of the real mission, then choose **Answer by voice** when a caller rings, and allow microphone access. Four fictional callers have distinct voices and portraits; Gemini Live supplies audio and captions. End the exercise to reveal the four-part debrief and request coaching; reload to play a new caller order.
 
 ## Stack decisions
 
@@ -51,13 +51,17 @@ gcloud run deploy scam-gym \
   --source . \
   --region asia-southeast1 \
   --allow-unauthenticated \
-  --project <PROJECT_ID>
+  --project <PROJECT_ID> \
+  --update-secrets GEMINI_API_KEY=scam-gym-gemini-api-key:1 \
+  --max-instances 1 --concurrency 40 --timeout 600 --no-cpu-throttling
 ```
 
-Requirements on the project: Cloud Run Admin API, Cloud Build API, and Artifact Registry enabled (Cloud Build is used implicitly by `--source`). The container listens on `PORT` (Cloud Run injects it, default 8080 in the Dockerfile) bound to `0.0.0.0`. No secrets are required at this stage.
+Requirements on the project: Cloud Run Admin API, Cloud Build API, and Artifact Registry enabled (Cloud Build is used implicitly by `--source`). The container listens on `PORT` (Cloud Run injects it, default 8080 in the Dockerfile) bound to `0.0.0.0`. Voice requires a server-side Gemini API key supplied through Secret Manager. In-memory missions currently require one instance, and background mission timers require unthrottled CPU.
 
 ### Verified deployment
 
-Commit `ff9659d` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00003-njm`. Nine live Chromium tests pass, including microphone permission handling, native Gemini audio, visible captions, hang-up cleanup, the mission/debrief loop, keyboard access and a 360px viewport. The app and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200. Runtime credentials are supplied through Secret Manager; no key is in the repository.
+Runtime commit `015ae23` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00004-2bx`. Eleven live Chromium tests pass, including microphone permission handling, native Gemini audio, visible captions, hang-up cleanup, the real-screen tutorial, all-four-caller mission/debrief loop, keyboard access and a 360px viewport. The app and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200. Runtime credentials are supplied through Secret Manager; no key is in the repository.
 
 The server also implements `/healthz`, verified locally. Cloud Run's frontend intercepts that exact public path with a Google-branded 404; use `/api/health` for deployment checks. See the [reported Cloud Run path conflict](https://issuetracker.google.com/issues/554732235).
+
+The clean committed unit suite passes **419 tests**. Typecheck and production build pass; live coaching also returns an authored fallback when no transcript exists. See [final verification](docs/scam-gym-final-verification.md).
