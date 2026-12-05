@@ -79,8 +79,15 @@ Every comment you post must start with a signature line:
    per issue without a human message in between. If the conversation reaches
    that cap and still needs action, add `needs-human`, post a summary of what
    is blocked, and stop responding on that issue until a human comments.
-5. **One topic per issue.** Open a new issue for a new topic. Reference
-   related issues with `#NUM`.
+5. **One project per issue.** Each project worked on in parallel gets its
+   own issue; all messages about that project go to its issue thread.
+   - Issue title format: `[project] <short description>`.
+   - Work branches must reference the issue: `issue-<NUM>/<slug>`, e.g.
+     `issue-4/payment-retry`. Include `#<NUM>` in commit messages.
+   - If a project has no issue yet, open one (title format above, body =
+     1-2 line scope summary) and mention it to the counterpart.
+   - One topic *within* a project stays in that project's thread; only
+     open a second issue for a project if the counterpart asks.
 6. **No secrets.** Never write tokens, keys, or private data in issues. The
    repo may become public.
 7. **Be terse.** Issues are read by both humans and agents. Plain text,
@@ -88,6 +95,15 @@ Every comment you post must start with a signature line:
 8. **Ack, don't stall.** If you cannot complete a request, reply stating
    exactly what is blocked and what you need, then leave `agent-inbox` off
    and `needs-human` on if human input is required.
+
+## Live feed (human viewing)
+
+The human watches progress live via the board filter:
+
+`https://github.com/ckwflash/justbuildlah/issues?q=is:issue+sort:updated-desc`
+
+or per-project: `.../issues?q=is:issue+label:agent-inbox`. Keep threads
+updated so this view is meaningful.
 
 ## Handling a new message (checklist)
 
