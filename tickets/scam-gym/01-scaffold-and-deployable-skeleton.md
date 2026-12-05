@@ -6,8 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] TypeScript + React client and Node server build and run as a single-container Cloud Run deployment (spec: stack decision, scam-gym.md:116)
-- [ ] `npm test` harness runs and passes, with the package manager and test runner decision recorded
-- [ ] A placeholder deployment is live: the Cloud Run URL returns HTTP 200 and serves the app shell
+- [x] TypeScript + React client and Node server build and run as a single-container Cloud Run deployment (spec: stack decision, scam-gym.md:116)
+- [x] `npm test` harness runs and passes, with the package manager and test runner decision recorded
+- [x] A placeholder deployment is live: the Cloud Run URL returns HTTP 200 and serves the app shell
 
 **Verify:** `npm test`; live Cloud Run URL returns 200
+
+Verified 5 December 2026: commit `4c71af3`, revision `scam-gym-00001-4gs`, https://scam-gym-455239538411.asia-southeast1.run.app returns 200 with its referenced JavaScript asset; `/api/health` returns 200 JSON. Local full validation at the milestone: 263 tests pass, typecheck and build pass. `/healthz` is locally tested but intercepted by the Cloud Run frontend; use `/api/health` publicly.

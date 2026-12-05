@@ -2,7 +2,7 @@
 
 A browser training game: complete an everyday task while deciding which incoming calls to trust. See `docs/specs/scam-gym.md` for the full specification.
 
-**Status: ticket 01 — deployable skeleton.** TypeScript + React client served by a Node server from a single container. No gameplay yet.
+**Live text mission:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). TypeScript + React client served by a Node server from a single container. Voice integration is in progress.
 
 ## Stack decisions
 
@@ -56,6 +56,8 @@ gcloud run deploy scam-gym \
 
 Requirements on the project: Cloud Run Admin API, Cloud Build API, and Artifact Registry enabled (Cloud Build is used implicitly by `--source`). The container listens on `PORT` (Cloud Run injects it, default 8080 in the Dockerfile) bound to `0.0.0.0`. No secrets are required at this stage.
 
-### Status / blocker
+### Verified deployment
 
-The placeholder deployment has **not** been created: the only gcloud credentials available on this machine fail token refresh with `invalid_grant: Account has been deleted`, so no authenticated GCP API call is possible (`gcloud projects list` and `gcloud auth application-default print-access-token` both fail with that error). Recovery requires a valid authenticated account (`gcloud auth login` or an equivalent credential) and a project with Cloud Run, Cloud Build, and Artifact Registry enabled; the command above is then the complete deploy step.
+Commit `4c71af3` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00001-4gs`. The app shell, its JavaScript asset, and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200.
+
+The server also implements `/healthz`, verified locally. Cloud Run's frontend intercepts that exact public path with a Google-branded 404; use `/api/health` for deployment checks. See the [reported Cloud Run path conflict](https://issuetracker.google.com/issues/554732235).
