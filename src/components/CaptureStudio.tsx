@@ -3,16 +3,19 @@ import {
   AlertTriangle,
   Camera,
   Film,
+  Link2,
   Loader2,
+  Play,
   RotateCcw,
   Sparkles,
   Upload,
+  Youtube,
 } from 'lucide-react';
 import type { RecipeCard as RecipeData } from '../../shared/types';
-import { analyzeVideo } from '../utils/api';
+import { analyzeVideo, analyzeYouTube } from '../utils/api';
 import { formatTimestamp } from '../utils/videoMedia';
 
-type CaptureMode = 'upload' | 'record';
+type CaptureMode = 'upload' | 'record' | 'youtube';
 
 const PIPELINE_STAGES = [
   'Uploading video & audio track to Gemini 4',
@@ -20,6 +23,54 @@ const PIPELINE_STAGES = [
   'Listening to dialect/Singlish narration & sizzle cues',
   'Calibrating vague phrases & extracting step keyframes',
 ] as const;
+
+/** Canonical 11-character YouTube video id alphabet. */
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
+/** One-click demo clip so testers can trigger live YouTube calibration. */
+const SAMPLE_YOUTUBE_CLIP = {
+  youtubeUrl: 'https://www.youtube.com/watch?v=3kNLhGULEo4',
+  cookName: 'Chef Eric Teo',
+  dishHint: 'Stir Fry Hokkien Curry Mee',
+  languageHint: 'Singlish, English',
+} as const;
+
+/**
+ * Extracts the 11-char video id from the common share shapes:
+ * `watch?v=`, `youtu.be/<id>`, `/shorts/<id>` (also `/live/`, `/embed/`).
+ */
+export function extractYouTubeVideoId(url: string): string | null {
+  const trimmed = url.trim();
+  if (trimmed === '') return null;
+  if (YOUTUBE_ID_PATTERN.test(trimmed)) return trimmed;
+  let parsed: URL;
+  try {
+    parsed = new URL(
+      /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`,
+    );
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'youtu.be') {
+    const id = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
+    return YOUTUBE_ID_PATTERN.test(id) ? id : null;
+  }
+  if (host !== 'youtube.com' && host !== 'm.youtube.com' && host !== 'youtube-nocookie.com') {
+    return null;
+  }
+  const queryId = parsed.searchParams.get('v');
+  if (queryId && YOUTUBE_ID_PATTERN.test(queryId)) return queryId;
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  const marker = segments.findIndex(
+    (s) => s === 'shorts' || s === 'live' || s === 'embed',
+  );
+  if (marker >= 0) {
+    const id = segments[marker + 1] ?? '';
+    return YOUTUBE_ID_PATTERN.test(id) ? id : null;
+  }
+  return null;
+}
 
 interface CaptureStudioProps {
   recipes: RecipeData[];
@@ -43,6 +94,10 @@ export default function CaptureStudio({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+
+  // Paste-YouTube-URL mode state
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const youtubeVideoId = extractYouTubeVideoId(youtubeUrl);
 
   // Live recording state
   const [recording, setRecording] = useState(false);
@@ -191,6 +246,45 @@ export default function CaptureStudio({
     }
   }, [videoFile, analyzing, cookName, dishHint, languageHint, onRecipeAnalyzed]);
 
+  const handleCalibrateYouTube = useCallback(async () => {
+    if (!youtubeVideoId || analyzing) return;
+    setAnalyzing(true);
+    setAnalysisError(null);
+    setStage(0);
+    const stageTimer = window.setInterval(() => {
+      setStage((s) => Math.min(s + 1, PIPELINE_STAGES.length - 1));
+    }, 2400);
+    try {
+      const recipe = await analyzeYouTube({
+        youtubeUrl: youtubeUrl.trim(),
+        ...(cookName.trim() ? { cookName: cookName.trim() } : {}),
+        ...(dishHint.trim() ? { dishHint: dishHint.trim() } : {}),
+        ...(languageHint.trim() ? { languageHint: languageHint.trim() } : {}),
+      });
+      window.clearInterval(stageTimer);
+      onRecipeAnalyzed(recipe);
+    } catch (err) {
+      window.clearInterval(stageTimer);
+      setAnalyzing(false);
+      setAnalysisError(
+        err instanceof Error
+          ? err.message
+          : 'Calibration failed. Try another YouTube link — longer clips calibrate best.',
+      );
+    }
+  }, [
+    youtubeVideoId,
+    youtubeUrl,
+    analyzing,
+    cookName,
+    dishHint,
+    languageHint,
+    onRecipeAnalyzed,
+  ]);
+
+  const canCalibrate =
+    mode === 'youtube' ? Boolean(youtubeVideoId) : Boolean(videoFile);
+
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       {/* Editorial hero */}
@@ -223,6 +317,7 @@ export default function CaptureStudio({
               [
                 { id: 'upload', label: 'Upload Phone Video', icon: Upload },
                 { id: 'record', label: 'Record Live Camera', icon: Camera },
+                { id: 'youtube', label: 'Paste YouTube URL', icon: Youtube },
               ] as const
             ).map(({ id, label, icon: Icon }) => (
               <button
@@ -242,7 +337,84 @@ export default function CaptureStudio({
           </div>
 
           <div className="mt-6">
-            {mode === 'upload' ? (
+            {mode === 'youtube' ? (
+              /* -------- Paste YouTube URL mode -------- */
+              <div className="space-y-4">
+                <label className="block">
+                  <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-soft">
+                    YouTube Link
+                  </span>
+                  <input
+                    type="url"
+                    inputMode="url"
+                    value={youtubeUrl}
+                    onChange={(e) => setYoutubeUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=... or youtube.com/shorts/..."
+                    className="mt-1 w-full rounded-lg border border-linen bg-parchment/50 px-3 py-2.5 text-sm text-ink placeholder:text-ink-soft/50 focus:border-jade/50 focus:outline-none"
+                  />
+                </label>
+
+                {youtubeVideoId ? (
+                  <figure className="overflow-hidden rounded-xl border border-linen bg-ink">
+                    <img
+                      src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`}
+                      alt="Thumbnail of the pasted YouTube clip"
+                      className="aspect-video w-full object-cover"
+                    />
+                    <figcaption className="flex items-center justify-between gap-2 bg-card px-3 py-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-soft">
+                        <Play size={12} className="text-terracotta" aria-hidden />
+                        video id {youtubeVideoId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setYoutubeUrl('')}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-linen px-3 py-1 text-[11px] text-ink-soft transition-colors hover:border-terracotta/40 hover:text-terracotta"
+                      >
+                        <RotateCcw size={12} aria-hidden />
+                        Clear
+                      </button>
+                    </figcaption>
+                  </figure>
+                ) : (
+                  <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-linen bg-parchment/60 px-6 py-12 text-center">
+                    <Youtube size={32} className="text-terracotta" aria-hidden />
+                    <p className="font-display mt-4 text-lg text-ink">
+                      Paste a clip they already filmed
+                    </p>
+                    <p className="mt-1 max-w-md text-sm text-ink-soft">
+                      Works with{' '}
+                      <span className="font-mono text-xs">watch?v=</span>,{' '}
+                      <span className="font-mono text-xs">youtu.be/</span> and{' '}
+                      <span className="font-mono text-xs">/shorts/</span> links —
+                      Gemini 4 reads the YouTube stream directly, no download.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setYoutubeUrl(SAMPLE_YOUTUBE_CLIP.youtubeUrl);
+                      setCookName(SAMPLE_YOUTUBE_CLIP.cookName);
+                      setDishHint(SAMPLE_YOUTUBE_CLIP.dishHint);
+                      setLanguageHint(SAMPLE_YOUTUBE_CLIP.languageHint);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-turmeric/40 bg-turmeric/8 px-3.5 py-1.5 text-xs text-turmeric transition-colors hover:bg-turmeric/15"
+                  >
+                    <Sparkles size={13} aria-hidden />
+                    Load Sample SG Cooking Clip
+                  </button>
+                  {youtubeUrl.trim().length > 0 && !youtubeVideoId && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-soft">
+                      <Link2 size={12} aria-hidden />
+                      Waiting for a valid YouTube link…
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : mode === 'upload' ? (
               /* -------- Upload dropzone -------- */
               previewUrl && videoFile ? (
                 <div>
@@ -430,8 +602,12 @@ export default function CaptureStudio({
           {/* CTA */}
           <button
             type="button"
-            disabled={!videoFile || analyzing}
-            onClick={() => void handleCalibrate()}
+            disabled={!canCalibrate || analyzing}
+            onClick={() =>
+              mode === 'youtube'
+                ? void handleCalibrateYouTube()
+                : void handleCalibrate()
+            }
             className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3.5 text-base font-medium text-[#FFFDF9] shadow-sm transition-all hover:bg-terracotta/90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {analyzing ? (

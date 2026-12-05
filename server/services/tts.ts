@@ -5,6 +5,9 @@
  * mimeType like "audio/L16;codec=pcm;rate=24000" or "audio/pcm;rate=24000".
  * Browsers cannot play raw PCM, so we wrap it in a 44-byte RIFF/WAVE header.
  */
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { GoogleGenAI, type GenerateContentResponse } from '@google/genai';
 import type { TTSRequest } from '../../shared/types';
 
@@ -123,9 +126,72 @@ export interface TTSResult {
   translatedText: string;
 }
 
+// ---------------------------------------------------------------------------
+// Deterministic SHA-256 disk cache — identical narration costs $0 to replay.
+// ---------------------------------------------------------------------------
+
+const TTS_CACHE_DIR = path.resolve('data/uploads/tts');
+
+function ttsCacheKey(req: TTSRequest): string {
+  return createHash('sha256')
+    .update(`${req.language}|${req.voiceName || 'Aoede'}|${req.text.trim()}`)
+    .digest('hex');
+}
+
+interface TtsCacheMeta {
+  mimeType: string;
+  translatedText: string;
+}
+
+/** Best-effort cache read: returns null on any miss or I/O problem. */
+async function readTtsCache(key: string): Promise<TTSResult | null> {
+  try {
+    const wavPath = path.join(TTS_CACHE_DIR, `${key}.wav`);
+    const jsonPath = path.join(TTS_CACHE_DIR, `${key}.json`);
+    const [buffer, metaRaw] = await Promise.all([
+      fs.readFile(wavPath),
+      fs.readFile(jsonPath, 'utf8'),
+    ]);
+    const meta = JSON.parse(metaRaw) as TtsCacheMeta;
+    if (!buffer.length || !meta.mimeType) return null;
+    return {
+      buffer,
+      mimeType: meta.mimeType,
+      translatedText: typeof meta.translatedText === 'string' ? meta.translatedText : '',
+    };
+  } catch {
+    return null; // cache miss / corrupt entry — fall through to synthesis
+  }
+}
+
+/** Best-effort cache write: never fails the request. */
+async function writeTtsCache(key: string, result: TTSResult): Promise<void> {
+  try {
+    await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
+    const meta: TtsCacheMeta = {
+      mimeType: result.mimeType,
+      translatedText: result.translatedText,
+    };
+    await Promise.all([
+      fs.writeFile(path.join(TTS_CACHE_DIR, `${key}.wav`), result.buffer),
+      fs.writeFile(path.join(TTS_CACHE_DIR, `${key}.json`), JSON.stringify(meta), 'utf8'),
+    ]);
+    console.log(`[tts] cached ${key.slice(0, 12)}… (${(result.buffer.length / 1024).toFixed(0)}KB)`);
+  } catch (err) {
+    console.warn(`[tts] cache write skipped: ${(err as Error).message}`);
+  }
+}
+
 export async function synthesizeRecipeSpeech(req: TTSRequest): Promise<TTSResult> {
   if (!process.env.GEMINI_API_KEY?.trim()) {
     throw new Error('GEMINI_API_KEY is not set — cannot synthesize speech.');
+  }
+
+  const key = ttsCacheKey(req);
+  const cached = await readTtsCache(key);
+  if (cached) {
+    console.log(`[tts] cache hit ${key.slice(0, 12)}… — $0, no API call`);
+    return cached;
   }
 
   const translatedText =
@@ -159,9 +225,13 @@ export async function synthesizeRecipeSpeech(req: TTSRequest): Promise<TTSResult
       if (mime.includes('pcm') || mime.includes('l16')) {
         const rateMatch = /rate=(\d{4,6})/i.exec(audio.mimeType);
         const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-        return { buffer: pcmToWav(raw, sampleRate), mimeType: 'audio/wav', translatedText };
+        const wav: TTSResult = { buffer: pcmToWav(raw, sampleRate), mimeType: 'audio/wav', translatedText };
+        await writeTtsCache(key, wav);
+        return wav;
       }
-      return { buffer: raw, mimeType: audio.mimeType, translatedText };
+      const native: TTSResult = { buffer: raw, mimeType: audio.mimeType, translatedText };
+      await writeTtsCache(key, native);
+      return native;
     } catch (err) {
       lastErr = err;
       if (isModelUnavailable(err)) {

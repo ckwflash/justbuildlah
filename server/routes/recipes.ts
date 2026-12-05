@@ -6,7 +6,14 @@ import multer from 'multer';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
 import type { RecipeCard, HealthResponse } from '../../shared/types';
-import { analyzeCookingVideo, askAboutRecipe, getConfiguredModel, hasGeminiApiKey } from '../services/gemini';
+import {
+  analyzeCookingVideo,
+  analyzeYouTubeCookingVideo,
+  askAboutRecipe,
+  getConfiguredModel,
+  hasGeminiApiKey,
+  normalizeYouTubeUrl,
+} from '../services/gemini';
 import { checkFfmpeg, extractStepMedia, probeVideoDuration } from '../services/media';
 import { synthesizeRecipeSpeech } from '../services/tts';
 import { getRecipe, listRecipes, saveRecipe, updateRecipe } from '../services/storage';
@@ -125,6 +132,59 @@ router.post(
     };
 
     recipe.steps = await extractStepMedia(file.path, recipe.id, recipe.steps);
+
+    const saved = await saveRecipe(recipe);
+    res.status(201).json(saved);
+  })
+);
+
+// ---------------------------------------------------------------------------
+// POST /api/recipes/analyze-youtube — direct YouTube URL → Gemini 4 calibration
+// ---------------------------------------------------------------------------
+router.post(
+  '/recipes/analyze-youtube',
+  wrap(async (req, res) => {
+    const rawUrl = typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl.trim() : '';
+    if (!rawUrl) {
+      res.status(400).json({ error: 'A "youtubeUrl" string is required.' });
+      return;
+    }
+
+    const normalized = normalizeYouTubeUrl(rawUrl);
+    if (!normalized) {
+      res.status(400).json({
+        error:
+          `Could not read a video id from "${rawUrl}". Paste a YouTube watch, shorts or youtu.be link (e.g. https://www.youtube.com/watch?v=dQw4w9WgXcQ).`,
+      });
+      return;
+    }
+
+    if (!hasGeminiApiKey()) {
+      res.status(503).json({
+        error:
+          'Gemini video analysis needs an API key. Set GEMINI_API_KEY in your environment (e.g. in .env) and restart the server, then try again. Meanwhile, the sample recipes below demonstrate the full calibrated card experience.',
+      });
+      return;
+    }
+
+    const cookName = typeof req.body?.cookName === 'string' ? req.body.cookName : undefined;
+    const dishHint = typeof req.body?.dishHint === 'string' ? req.body.dishHint : undefined;
+    const languageHint = typeof req.body?.languageHint === 'string' ? req.body.languageHint : undefined;
+
+    const analyzed = await analyzeYouTubeCookingVideo({
+      youtubeUrl: normalized.canonicalUrl,
+      cookName,
+      dishHint,
+      languageHint,
+    });
+
+    const recipe: RecipeCard = {
+      ...analyzed,
+      id: nanoid(10),
+      youtubeUrl: normalized.canonicalUrl,
+      createdAt: new Date().toISOString(),
+      isSample: false,
+    };
 
     const saved = await saveRecipe(recipe);
     res.status(201).json(saved);

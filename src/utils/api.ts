@@ -42,6 +42,27 @@ export async function analyzeVideo(formData: FormData): Promise<RecipeCard> {
   });
 }
 
+export interface AnalyzeYouTubePayload {
+  youtubeUrl: string;
+  cookName?: string;
+  dishHint?: string;
+  languageHint?: string;
+}
+
+/**
+ * Calibrates a recipe straight from a public YouTube link via Gemini 4's
+ * native YouTube ingestion (no download, no upload).
+ */
+export async function analyzeYouTube(
+  payload: AnalyzeYouTubePayload,
+): Promise<RecipeCard> {
+  return http<RecipeCard>('/api/recipes/analyze-youtube', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function patchRecipe(
   id: string,
   patch: Partial<RecipeCard>,

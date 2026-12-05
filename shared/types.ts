@@ -94,6 +94,8 @@ export interface RecipeCard {
   dialectGlossary: DialectGlossaryTerm[];
   /** Attached source video URL for inline playback & voice-clip slicing */
   videoUrl?: string;
+  /** Optional source YouTube URL when calibrated directly via Gemini YouTube ingestion */
+  youtubeUrl?: string;
   /** Video duration in seconds */
   videoDurationSec?: number;
   /** Which Gemini model produced this calibration */

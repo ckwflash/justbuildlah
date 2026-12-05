@@ -16,6 +16,11 @@ app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(path.resolve('data/uploads')));
 app.use('/samples', express.static(path.resolve('public/samples')));
 
+// Cloud Run healthcheck standard: cheap, dependency-free liveness probe.
+app.get('/healthz', (_req: Request, res: Response) => {
+  res.status(200).json({ ok: true });
+});
+
 // REST API
 app.use('/api', router);
 

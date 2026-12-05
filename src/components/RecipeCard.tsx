@@ -8,6 +8,7 @@ import {
   Lightbulb,
   MessageCircleQuestion,
   Pencil,
+  Play,
   Quote,
   Send,
   Sparkles,
@@ -55,6 +56,49 @@ const confidenceStyles: Record<CalibratedIngredient['confidence'], string> = {
   low: 'border-linen bg-parchment text-ink-soft',
 };
 
+/** Canonical 11-character YouTube video id alphabet. */
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Tiny helper: pulls the 11-char video id out of a YouTube URL
+ * (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`, `/embed/`), else null.
+ */
+export function extractYouTubeId(url?: string): string | null {
+  const raw = url?.trim();
+  if (!raw) return null;
+  if (YOUTUBE_ID_PATTERN.test(raw)) return raw;
+  let parsed: URL;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'youtu.be') {
+    const id = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
+    return YOUTUBE_ID_PATTERN.test(id) ? id : null;
+  }
+  if (!host.endsWith('youtube.com') && !host.endsWith('youtube-nocookie.com')) {
+    return null;
+  }
+  const queryId = parsed.searchParams.get('v');
+  if (queryId && YOUTUBE_ID_PATTERN.test(queryId)) return queryId;
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  const marker = segments.findIndex(
+    (s) => s === 'shorts' || s === 'live' || s === 'embed',
+  );
+  if (marker >= 0) {
+    const id = segments[marker + 1] ?? '';
+    return YOUTUBE_ID_PATTERN.test(id) ? id : null;
+  }
+  return null;
+}
+
+/** High-quality 16:9 still for a YouTube video id. */
+function youTubeThumbnail(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+}
+
 export default function RecipeCard({
   recipe,
   onRecipeUpdated,
@@ -66,6 +110,12 @@ export default function RecipeCard({
     Record<number, string>
   >({});
   const [videoOpen, setVideoOpen] = useState(false);
+  // Source YouTube embed: seek target + nonce so the iframe remounts per jump.
+  const [youtubeOpen, setYoutubeOpen] = useState(false);
+  const [youtubeSeek, setYoutubeSeek] = useState<{ sec: number; nonce: number }>({
+    sec: 0,
+    nonce: 0,
+  });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [overrideDraft, setOverrideDraft] = useState('');
   const [savingOverride, setSavingOverride] = useState(false);
@@ -77,6 +127,7 @@ export default function RecipeCard({
   >({ status: 'idle' });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const youtubeEmbedRef = useRef<HTMLDivElement | null>(null);
   const cookFirstName =
     recipe.cookName.split(/[(\uFF08]/)[0]?.trim() || recipe.cookName;
 
@@ -116,6 +167,35 @@ export default function RecipeCard({
       void v.play().catch(() => undefined);
     });
   }, []);
+
+  /* ------------------------------------------------------------------ */
+  /* Source YouTube embed (used when the recipe has no uploaded videoUrl) */
+  /* ------------------------------------------------------------------ */
+  const youtubeVideoId = extractYouTubeId(recipe.youtubeUrl);
+  const hasYouTubeSource =
+    Boolean(recipe.youtubeUrl) && !recipe.videoUrl && Boolean(youtubeVideoId);
+
+  /** Jumps the embedded YouTube player to `sec` and scrolls it into view. */
+  const jumpToYouTube = useCallback((sec: number) => {
+    const target = Math.max(0, Math.floor(sec));
+    setYoutubeOpen(true);
+    setYoutubeSeek((prev) => ({ sec: target, nonce: prev.nonce + 1 }));
+    window.requestAnimationFrame(() => {
+      youtubeEmbedRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    });
+  }, []);
+
+  /** Timestamp pills jump to whichever source clip we actually have. */
+  const jumpToTimestamp = useCallback(
+    (sec: number) => {
+      if (recipe.videoUrl) jumpToVideo(sec);
+      else jumpToYouTube(sec);
+    },
+    [recipe.videoUrl, jumpToVideo, jumpToYouTube],
+  );
 
   /* ------------------------------------------------------------------ */
   /* Ingredient calibration override (PATCH /api/recipes/:id)            */
@@ -344,6 +424,49 @@ export default function RecipeCard({
         </section>
       )}
 
+      {/* ------------------- Source YouTube Video Embed ------------------- */}
+      {hasYouTubeSource && youtubeVideoId && (
+        <section className="no-print mt-6">
+          <button
+            type="button"
+            onClick={() => setYoutubeOpen((o) => !o)}
+            className="flex w-full items-center justify-between rounded-xl border border-linen bg-card px-5 py-3 text-sm text-ink transition-colors hover:border-terracotta/40"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-terracotta" />
+              Source YouTube Video
+              {recipe.videoDurationSec !== undefined && (
+                <span className="font-mono text-xs text-ink-soft">
+                  {formatTimestamp(recipe.videoDurationSec)}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              size={16}
+              className={`text-ink-soft transition-transform ${youtubeOpen ? 'rotate-180' : ''}`}
+              aria-hidden
+            />
+          </button>
+          <div
+            ref={youtubeEmbedRef}
+            className={`overflow-hidden transition-[max-height] duration-300 ${
+              youtubeOpen ? 'max-h-[640px]' : 'max-h-0'
+            }`}
+          >
+            <div className="mt-3 overflow-hidden rounded-xl border border-linen bg-ink">
+              <iframe
+                key={`${youtubeVideoId}-${youtubeSeek.nonce}`}
+                src={`https://www.youtube.com/embed/${youtubeVideoId}?start=${youtubeSeek.sec}&autoplay=${youtubeSeek.nonce > 0 ? 1 : 0}&rel=0`}
+                title="Source YouTube video"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                className="aspect-video w-full"
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* ------------------- Calibrated Ingredients Ledger ------------------- */}
       <section className="print-avoid-break mt-10">
         <h2 className="font-display text-2xl font-semibold text-ink">
@@ -419,10 +542,10 @@ export default function RecipeCard({
                 <span className="max-w-full flex-1 basis-64 rounded-lg bg-parchment/70 px-3 py-1.5 text-ink-soft">
                   👁 {ing.visualEvidence}
                 </span>
-                {recipe.videoUrl && (
+                {(recipe.videoUrl || hasYouTubeSource) && (
                   <button
                     type="button"
-                    onClick={() => jumpToVideo(ing.timestampSec)}
+                    onClick={() => jumpToTimestamp(ing.timestampSec)}
                     className="rounded-full border border-linen px-3 py-1 font-mono text-[11px] text-terracotta transition-colors hover:border-terracotta/50 hover:bg-terracotta/5"
                   >
                     ▶ {formatTimestamp(ing.timestampSec)}
@@ -486,9 +609,20 @@ export default function RecipeCard({
                       {step.title}
                     </h3>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border border-linen bg-parchment px-2.5 py-0.5 font-mono text-[11px] text-ink-soft">
-                        {formatTimestamp(step.startSec)} – {formatTimestamp(step.endSec)}
-                      </span>
+                      {(recipe.videoUrl || hasYouTubeSource) ? (
+                        <button
+                          type="button"
+                          title="Jump the source clip to this moment"
+                          onClick={() => jumpToTimestamp(step.startSec)}
+                          className="rounded-full border border-linen bg-parchment px-2.5 py-0.5 font-mono text-[11px] text-ink-soft transition-colors hover:border-terracotta/50 hover:text-terracotta"
+                        >
+                          ▶ {formatTimestamp(step.startSec)} – {formatTimestamp(step.endSec)}
+                        </button>
+                      ) : (
+                        <span className="rounded-full border border-linen bg-parchment px-2.5 py-0.5 font-mono text-[11px] text-ink-soft">
+                          {formatTimestamp(step.startSec)} – {formatTimestamp(step.endSec)}
+                        </span>
+                      )}
                       <span className="rounded-full border border-terracotta/30 bg-terracotta/8 px-2.5 py-0.5 font-mono text-[11px] text-terracotta">
                         heat: {step.heatLevel}
                       </span>
@@ -519,6 +653,31 @@ export default function RecipeCard({
                       </div>
                       <figcaption className="mt-1.5 font-mono text-[11px] text-ink-soft">
                         Archival snapshot · {formatTimestamp(step.keyframeSec)}
+                      </figcaption>
+                    </figure>
+                  )}
+
+                  {/* YouTube fallback still for steps without an extracted keyframe */}
+                  {!keyframe && hasYouTubeSource && youtubeVideoId && (
+                    <figure className="mb-5">
+                      <div className="relative overflow-hidden rounded-xl border border-linen">
+                        <img
+                          src={youTubeThumbnail(youtubeVideoId)}
+                          alt={`Source clip still for step ${step.stepNumber}: ${step.title}`}
+                          className="aspect-video w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => jumpToYouTube(step.keyframeSec)}
+                          className="no-print absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-3 py-1.5 font-mono text-[11px] text-[#FFFDF9] backdrop-blur-sm transition-colors hover:bg-terracotta"
+                        >
+                          <Play size={12} aria-hidden />
+                          {formatTimestamp(step.keyframeSec)} · Watch at this moment
+                        </button>
+                      </div>
+                      <figcaption className="mt-1.5 font-mono text-[11px] text-ink-soft">
+                        From the source YouTube clip ·{' '}
+                        {formatTimestamp(step.keyframeSec)}
                       </figcaption>
                     </figure>
                   )}

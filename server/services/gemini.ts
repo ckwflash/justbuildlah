@@ -218,6 +218,64 @@ Convert EVERY vague phrase — "agak-agak", "one scoop", "sikit", "sikit je", "�
 CRUCIAL — SPOKEN-VS-VISUAL CROSS-CHECK:
 Compare what the cook SAYS against what their hands ACTUALLY DO for every quantity. When the spoken amount contradicts the visual evidence (e.g., cook says "just a little oil" while pouring for ~3 seconds ≈ 2.5 tbsp, or says "sikit salt" while dumping two heaped porcelain spoonfuls), you MUST populate mismatchAlert with the EXACT discrepancy ("Says 'just a little oil' but visually pours ~3s ≈ 2.5 tbsp — trust the hands, not the words"). If speech and visuals agree, leave mismatchAlert as an empty string. Never skip this check.`;
 
+/**
+ * Normalize any common YouTube URL shape into a canonical watch URL plus the
+ * strict 11-character video id.
+ *
+ * Supported: `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`,
+ * `m.youtube.com/watch?v=`, `www.youtube.com/...`, `youtube.googleapis.com`.
+ * Anything that is not exactly `[A-Za-z0-9_-]{11}` returns `null`.
+ */
+export function normalizeYouTubeUrl(raw: string): { videoId: string; canonicalUrl: string } | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  let url: URL;
+  try {
+    url = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+  } catch {
+    return null;
+  }
+
+  if (!/^https?:$/.test(url.protocol)) return null;
+
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const allowedHosts = new Set([
+    'youtube.com',
+    'm.youtube.com',
+    'www.youtube.com',
+    'youtu.be',
+    'www.youtu.be',
+    'music.youtube.com',
+    'youtube-nocookie.com',
+    'www.youtube-nocookie.com',
+  ]);
+  if (!allowedHosts.has(host)) return null;
+
+  let videoId: string | null = null;
+
+  // youtube.com/watch?v=ID  |  youtu.be/ID  |  youtube.com/shorts/ID  |  /embed/ID  |  /live/ID
+  if (host === 'youtu.be') {
+    const seg = url.pathname.split('/').filter(Boolean)[0];
+    videoId = seg ?? null;
+  } else {
+    const v = url.searchParams.get('v');
+    if (v) {
+      videoId = v;
+    } else {
+      const match = /^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]+)/.exec(url.pathname);
+      if (match) videoId = match[1];
+    }
+  }
+
+  if (!videoId) return null;
+  // Strict validation: exactly 11 chars of [A-Za-z0-9_-].
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+
+  return { videoId, canonicalUrl: `https://www.youtube.com/watch?v=${videoId}` };
+}
+
 export interface AnalyzeOptions {
   filePath: string;
   mimeType: string;
@@ -227,7 +285,17 @@ export interface AnalyzeOptions {
   videoDurationSec?: number;
 }
 
+export interface YouTubeAnalyzeOptions {
+  youtubeUrl: string;
+  cookName?: string;
+  dishHint?: string;
+  languageHint?: string;
+}
+
 export type AnalyzedRecipe = Omit<RecipeCard, 'id' | 'videoUrl' | 'createdAt'>;
+
+/** Hints shared by both the local-file and the YouTube-URL calibration paths. */
+type CalibrationHints = Pick<AnalyzeOptions, 'cookName' | 'dishHint' | 'languageHint' | 'videoDurationSec'>;
 
 export async function analyzeCookingVideo(opts: AnalyzeOptions): Promise<AnalyzedRecipe> {
   if (!hasGeminiApiKey()) {
@@ -309,7 +377,55 @@ export async function analyzeCookingVideo(opts: AnalyzeOptions): Promise<Analyze
   }
 }
 
-function buildUserPrompt(opts: AnalyzeOptions): string {
+// ---------------------------------------------------------------------------
+// analyzeYouTubeCookingVideo — direct YouTube URL ingestion (no download)
+// ---------------------------------------------------------------------------
+
+/**
+ * Calibrate a recipe directly from a YouTube URL using Gemini's native
+ * video understanding. Uses the exact same model fallback chain, SG/SEA
+ * multimodal calibration prompt, response schema and normalization as
+ * `analyzeCookingVideo` — only the media part differs.
+ */
+export async function analyzeYouTubeCookingVideo(
+  opts: YouTubeAnalyzeOptions
+): Promise<AnalyzedRecipe> {
+  if (!hasGeminiApiKey()) {
+    throw new Error('GEMINI_API_KEY is not set — cannot run video analysis.');
+  }
+  const normalized = normalizeYouTubeUrl(opts.youtubeUrl);
+  if (!normalized) {
+    throw new Error(`Unsupported YouTube URL: "${opts.youtubeUrl}" — expected a youtube.com / youtu.be watch, shorts or embed link.`);
+  }
+  const { canonicalUrl } = normalized;
+
+  const mediaPart: Part = {
+    fileData: { fileUri: canonicalUrl, mimeType: 'video/mp4' },
+  };
+
+  const userPrompt = buildUserPrompt(opts);
+
+  const { result: raw, model } = await generateWithFallback((modelName) =>
+    getClient().models.generateContent({
+      model: modelName,
+      contents: [{ role: 'user', parts: [mediaPart, { text: userPrompt }] }],
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: 'application/json',
+        responseSchema: recipeResponseSchema,
+        temperature: 0.4,
+      },
+    })
+  );
+
+  const text = extractText(raw);
+  if (!text) throw new Error('Gemini returned an empty analysis response.');
+  const parsed = JSON.parse(text) as Record<string, unknown>;
+  const analyzed = normalizeAnalysis(parsed, opts, model);
+  return { ...analyzed, youtubeUrl: canonicalUrl };
+}
+
+function buildUserPrompt(opts: CalibrationHints): string {
   const hints: string[] = [];
   if (opts.cookName?.trim()) hints.push(`The cook is known as: "${opts.cookName.trim()}".`);
   if (opts.dishHint?.trim()) hints.push(`Dish hint from the uploader: "${opts.dishHint.trim()}".`);
@@ -345,7 +461,7 @@ function clampStepTimes(step: Record<string, unknown>): Record<string, unknown> 
 
 function normalizeAnalysis(
   parsed: Record<string, unknown>,
-  opts: AnalyzeOptions,
+  opts: CalibrationHints,
   model: string
 ): AnalyzedRecipe {
   const rawSteps = Array.isArray(parsed.steps) ? (parsed.steps as Record<string, unknown>[]) : [];

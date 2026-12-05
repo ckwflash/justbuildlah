@@ -14,10 +14,12 @@
  *        - agakMomentsCalibrated reflects vague phrases calibrated
  *
  * Live smoke check (optional):
- *   npm run eval -- path/to/clip.mp4   (requires GEMINI_API_KEY in .env)
- *   Runs analyzeCookingVideo against a real video, validates all invariants
- *   on the live Gemini output, and prints a scorecard with latency, model,
- *   and mismatch count.
+ *   npm run eval -- path/to/clip.mp4                        (requires GEMINI_API_KEY in .env)
+ *   npm run eval -- https://www.youtube.com/watch?v=...     (direct YouTube URL ingestion)
+ *   Runs analyzeCookingVideo (local file) or analyzeYouTubeCookingVideo (http/https
+ *   argument) against the real model, validates all invariants on the live Gemini
+ *   output, and prints a scorecard with latency, model, mismatch count, and the
+ *   ingredient/step counts.
  *
  * Exit code: 0 if every check passes, 1 if any invariant fails.
  */
@@ -305,6 +307,43 @@ interface GeminiAnalyzeOptions {
   videoDurationSec?: number;
 }
 
+interface YouTubeAnalyzeOptions {
+  youtubeUrl: string;
+  cookName?: string;
+  dishHint?: string;
+  languageHint?: string;
+}
+
+/** Import the live calibration engine without hard-failing the offline checks. */
+async function importGeminiService(): Promise<Record<string, unknown> | null> {
+  try {
+    const specifier = '../server/services/gemini.ts';
+    return (await import(specifier)) as unknown as Record<string, unknown>;
+  } catch (err) {
+    console.error(`${WARN} server/services/gemini.ts not importable — ${(err as Error).message}`);
+    return null;
+  }
+}
+
+/** Print the shared calibration scorecard table for a live Gemini payload. */
+function scoreLivePayload(
+  raw: unknown,
+  latencyMs: number,
+  sourceLabel: string
+): LiveScorecard | null {
+  const card = describeRecipe(raw);
+  if (!card) {
+    console.error(`${FAIL} Gemini returned a payload that does not match the RecipeCard schema`);
+    return { pass: false, latencyMs, modelUsed: 'unknown', mismatchCount: 0 };
+  }
+  const verdict = checkRecipe(card);
+  const pass = printVerdict(verdict);
+  console.log(
+    `    ${bold('scorecard:')} ${dim(sourceLabel)} · latency=${latencyMs}ms · model=${card.modelUsed || 'unknown'} · mismatches=${verdict.mismatchCount} · ingredients=${card.ingredients.length} · steps=${card.steps.length}`
+  );
+  return { pass, latencyMs, modelUsed: card.modelUsed || 'unknown', mismatchCount: verdict.mismatchCount };
+}
+
 async function runLiveGeminiCheck(videoPath: string, apiKey: string): Promise<LiveScorecard | null> {
   const absVideo = isAbsolute(videoPath) ? videoPath : resolve(ROOT, videoPath);
   if (!existsSync(absVideo)) {
@@ -314,51 +353,60 @@ async function runLiveGeminiCheck(videoPath: string, apiKey: string): Promise<Li
 
   process.env.GEMINI_API_KEY = apiKey;
 
-  let analyzeCookingVideo:
-    | ((opts: GeminiAnalyzeOptions) => Promise<unknown>)
-    | null = null;
-  try {
-    const specifier = '../server/services/gemini.ts';
-    const mod = (await import(specifier)) as unknown as Record<string, unknown>;
-    const fn = mod.analyzeCookingVideo;
-    if (typeof fn === 'function') {
-      analyzeCookingVideo = fn as (opts: GeminiAnalyzeOptions) => Promise<unknown>;
-    }
-  } catch (err) {
-    console.error(`${WARN} server/services/gemini.ts not importable — ${(err as Error).message}`);
-    return null;
-  }
-  if (!analyzeCookingVideo) {
+  const mod = await importGeminiService();
+  if (!mod) return null;
+  const fn = mod.analyzeCookingVideo;
+  if (typeof fn !== 'function') {
     console.error(`${WARN} analyzeCookingVideo export not found in server/services/gemini.ts`);
     return null;
   }
+  const analyzeCookingVideo = fn as (opts: GeminiAnalyzeOptions) => Promise<unknown>;
 
   console.log(`\n${bold('Live Gemini calibration smoke check')}`);
   console.log(dim(`  video: ${absVideo}`));
   const started = performance.now();
-  let card: RecipeCard | null = null;
+  let raw: unknown;
   try {
-    const raw: unknown = await analyzeCookingVideo({
+    raw = await analyzeCookingVideo({
       filePath: absVideo,
       mimeType: guessMimeType(absVideo),
     });
-    card = describeRecipe(raw);
   } catch (err) {
     console.error(`${FAIL} analyzeCookingVideo threw: ${(err as Error).message}`);
     return null;
   }
   const latencyMs = Math.round(performance.now() - started);
-
-  if (!card) {
-    console.error(`${FAIL} Gemini returned a payload that does not match the RecipeCard schema`);
-    return { pass: false, latencyMs, modelUsed: 'unknown', mismatchCount: 0 };
-  }
-
-  const verdict = checkRecipe(card);
-  const pass = printVerdict(verdict);
-  console.log(`    ${bold('scorecard:')} latency=${latencyMs}ms · model=${card.modelUsed || 'unknown'} · mismatches=${verdict.mismatchCount}`);
-  return { pass, latencyMs, modelUsed: card.modelUsed || 'unknown', mismatchCount: verdict.mismatchCount };
+  return scoreLivePayload(raw, latencyMs, 'local file');
 }
+
+/** Live smoke check against a YouTube URL ingested directly by Gemini. */
+async function runLiveYouTubeCheck(youtubeUrl: string, apiKey: string): Promise<LiveScorecard | null> {
+  process.env.GEMINI_API_KEY = apiKey;
+
+  const mod = await importGeminiService();
+  if (!mod) return null;
+  const fn = mod.analyzeYouTubeCookingVideo;
+  if (typeof fn !== 'function') {
+    console.error(`${WARN} analyzeYouTubeCookingVideo export not found in server/services/gemini.ts`);
+    return null;
+  }
+  const analyzeYouTubeCookingVideo = fn as (opts: YouTubeAnalyzeOptions) => Promise<unknown>;
+
+  console.log(`\n${bold('Live Gemini calibration smoke check (YouTube URL)')}`);
+  console.log(dim(`  url: ${youtubeUrl}`));
+  const started = performance.now();
+  let raw: unknown;
+  try {
+    raw = await analyzeYouTubeCookingVideo({ youtubeUrl });
+  } catch (err) {
+    console.error(`${FAIL} analyzeYouTubeCookingVideo threw: ${(err as Error).message}`);
+    return null;
+  }
+  const latencyMs = Math.round(performance.now() - started);
+  return scoreLivePayload(raw, latencyMs, 'youtube url');
+}
+
+const isHttpUrl = (arg: string): boolean => /^https?:\/\//i.test(arg.trim());
 
 /* ----------------------------------- main ---------------------------------- */
 
@@ -396,7 +444,10 @@ async function main(): Promise<void> {
       console.error(`\n${FAIL} live check requested but GEMINI_API_KEY is missing (.env)`);
       allOk = false;
     } else {
-      const live = await runLiveGeminiCheck(videoArg, apiKey);
+      const target = videoArg.trim();
+      const live = isHttpUrl(target)
+        ? await runLiveYouTubeCheck(target, apiKey)
+        : await runLiveGeminiCheck(target, apiKey);
       if (!live || !live.pass) allOk = false;
     }
   }
