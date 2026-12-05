@@ -11,17 +11,17 @@ import {
   Sparkles,
   LoaderCircle,
   ListChecks,
+  CircleAlert,
 } from 'lucide-react';
 import { fetchVoiceBriefing } from '../lib/api';
 import type { CompromiseProposal, TripSession } from '@shared/types';
+import { CitationPill } from './CitationPill';
 
 /**
  * ItineraryTab — the consensus plan and the artefact you actually send.
  *
- * A judge should be able to read the whole trip off this tab in ten seconds:
- * window, destination, binding budget, dietary checklist, day-by-day outline,
- * then either a spoken TL;DR (Gemini Audio, with a browser speech fallback so
- * the demo never goes silent) or a copy-paste Telegram summary.
+ * Shows window, destination, binding budget, cited dietary checklist, active
+ * blockers (if any), day-by-day outline, spoken TL;DR, and Telegram summary.
  */
 
 export interface ItineraryTabProps {
@@ -58,12 +58,12 @@ function synthesizeOutline(session: TripSession) {
     const tag = tags[i % tags.length];
     return {
       day: `Day ${i + 1}`,
-      title: isLast ? 'Wrap-up & flight home' : i === 0 ? `Arrive · ${tag}` : tag,
+      title: isLast ? 'Wrap-up & return home' : i === 0 ? `Arrive · ${tag}` : tag,
       highlights: isLast
-        ? ['Pack, settle any shared bills', 'Transfer to SIN', 'Post the final split sheet']
+        ? ['Pack and settle shared bills', 'Transfer back to Singapore', 'Post final expense split in group']
         : [
             destination ? `${tag} (${destination.name})` : tag,
-            `Halal + vegan-safe meal options confirmed for ${solved.topDestination ?? 'the group'}`,
+            `Halal and dietary-safe meal options verified for ${solved.topDestination ?? 'the group'}`,
             `Daily spend held near ${sgd(destination?.estDailySpendSgd ?? 0)} per person`,
           ],
       dietaryNote:
@@ -82,6 +82,7 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
   const proposal = topCompromise(session);
   const outline = useMemo(() => synthesizeOutline(session), [session]);
   const days = proposal?.itineraryPreview?.length ? proposal.itineraryPreview : outline.days;
+  const blockers = solved.conflicts.filter((c) => c.severity === 'blocker');
 
   const [style, setStyle] = useState<VoiceStyle>('english');
   const [playState, setPlayState] = useState<PlayState>('idle');
@@ -93,7 +94,7 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
 
   const briefingText = useMemo(() => {
     const dietary = extracted.participants.flatMap((p) =>
-      p.dietary.map((d) => `${p.name} — ${d.requirement} (${d.strictness})`),
+      p.dietary.map((d) => `${p.name}: ${d.requirement} (${d.strictness})`),
     );
     if (style === 'singlish') {
       return [
@@ -148,7 +149,6 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
     spokenTextRef.current = briefingText;
     setPlayState('loading');
 
-    // 1. Preferred path: Gemini Audio TTS from the server.
     const result = await fetchVoiceBriefing(briefingText, style);
     if (!result.fallback && result.blob) {
       const url = URL.createObjectURL(result.blob);
@@ -157,27 +157,26 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
       audioRef.current = audio;
       audio.onended = () => stopAudio();
       audio.onerror = () => {
-        onToast('Audio stream failed — falling back to browser voice');
+        onToast('Audio stream failed. Falling back to browser voice.');
         void speakWithBrowser();
       };
       setPlayState('playing');
       try {
         await audio.play();
       } catch {
-        onToast('Autoplay blocked — press Play again or use browser voice');
+        onToast('Autoplay blocked. Press Play again or use browser voice.');
         stopAudio();
       }
       return;
     }
 
-    // 2. Always-available fallback so the demo never goes silent.
     void speakWithBrowser();
   }
 
   function speakWithBrowser() {
     if (typeof speechSynthesis === 'undefined') {
       setPlayState('idle');
-      onToast('This browser has no speech synthesis — read the summary below');
+      onToast('This browser has no speech synthesis. Read the summary below.');
       return;
     }
     const utterance = new SpeechSynthesisUtterance(spokenTextRef.current || briefingText);
@@ -200,37 +199,36 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
     const lines: string[] = [];
     lines.push('*JioSync — Trip Consensus*');
     lines.push('');
-    if (bestWindow) lines.push(`🗓 *Dates:* ${bestWindow.label} (${bestWindow.attendanceCount}/${bestWindow.totalParticipants} in)`);
-    lines.push(`📍 *Destination:* ${topDestination ?? 'still split — see mediator'}`);
+    if (bestWindow) lines.push(`Dates: ${bestWindow.label} (${bestWindow.attendanceCount}/${bestWindow.totalParticipants} in)`);
+    lines.push(`Destination: ${topDestination ?? 'still split (see mediator)'}`);
     lines.push(
-      `💰 *Budget:* ${
+      `Budget: ${
         budgetAnalysis.groupHardCapSgd ? `${sgd(budgetAnalysis.groupHardCapSgd)} hard cap (${budgetAnalysis.bindingParticipant ?? 'binding'})` : 'no hard cap set'
       }`,
     );
     const dietary = extracted.participants.flatMap((p) => p.dietary.map((d) => `${p.name}: ${d.requirement}`));
-    if (dietary.length) lines.push(`🍽 *Diet:* ${dietary.join(' · ')}`);
-    const blockers = solved.conflicts.filter((c) => c.severity === 'blocker');
+    if (dietary.length) lines.push(`Diet: ${dietary.join(' · ')}`);
     lines.push(
       blockers.length
-        ? `⚠️ *Open blockers:* ${blockers.map((b) => b.title).join('; ')}`
-        : '✅ *Blockers:* none',
+        ? `Open blockers: ${blockers.map((b) => b.title).join('; ')}`
+        : 'Blockers: none',
     );
     if (proposal) {
       lines.push('');
-      lines.push(`*Mediator plan:* ${proposal.title} — ${proposal.dates}, ${proposal.destination}, ${sgd(proposal.estCostSgd)}/person`);
-      lines.push(`📝 ${proposal.singlishNudgeDraft}`);
+      lines.push(`*Mediator plan:* ${proposal.title} (${proposal.dates}, ${proposal.destination}, ${sgd(proposal.estCostSgd)}/person)`);
+      lines.push(proposal.singlishNudgeDraft);
     }
     lines.push('');
     lines.push(`_Readiness ${Math.round(solved.readinessScore)}% · solved locally, drafted with Gemini 4_`);
     return lines.join('\n');
-  }, [bestWindow, topDestination, budgetAnalysis, extracted.participants, solved, proposal]);
+  }, [bestWindow, topDestination, budgetAnalysis, extracted.participants, solved, proposal, blockers]);
 
   async function copySummary() {
     try {
       await navigator.clipboard.writeText(telegramSummary);
-      onToast('Telegram summary copied — paste into the group');
+      onToast('Telegram summary copied. Paste it into the group.');
     } catch {
-      onToast('Clipboard blocked — select the summary manually');
+      onToast('Clipboard blocked. Select the summary manually.');
     }
   }
 
@@ -240,120 +238,144 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
     p.dietary.map((d, i) => ({ ...d, key: `${p.name}-${i}` })),
   );
 
+  const transportLabel = outline.destination
+    ? outline.destination.estFlightSgd > 0
+      ? `~${sgd(outline.destination.estFlightSgd)} flight`
+      : 'Road / bus transit'
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Consensus headline */}
       <section className="card overflow-hidden">
-        <header className="border-b border-[var(--paper-line)] bg-[var(--teal-wash)] px-4 py-3">
-          <h3 className="text-[15px] text-[var(--teal)]">Consensus Trip Plan</h3>
-          <p className="mono-meta mt-0.5">{extracted.tripTitle}</p>
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--paper-line)] bg-[var(--teal-wash)] px-4 py-3">
+          <div>
+            <h3 className="text-[15.5px] text-[var(--teal)]">Consensus Trip Plan</h3>
+            <p className="mono-meta mt-0.5 text-[var(--teal)]/85">{extracted.tripTitle}</p>
+          </div>
+          {blockers.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f5c2a8] bg-[var(--terracotta-wash)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular text-[var(--terracotta-ink)]">
+              <CircleAlert size={12} aria-hidden="true" />
+              {blockers.length} open {blockers.length === 1 ? 'blocker' : 'blockers'}
+            </span>
+          )}
         </header>
-        <div className="grid gap-3 px-4 py-3 sm:grid-cols-2">
-          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2">
-            <div className="mono-meta flex items-center gap-1 uppercase">
-              <CalendarRange size={11} /> best window
+
+        <div className="grid gap-3 px-4 py-3.5 sm:grid-cols-2">
+          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2.5">
+            <div className="mono-meta flex items-center gap-1.5 uppercase">
+              <CalendarRange size={12} aria-hidden="true" /> best window
             </div>
-            <div className="mt-0.5 text-[14px] font-semibold">{bestWindow?.label ?? 'not scored yet'}</div>
+            <div className="mt-1 text-[14.5px] font-semibold tabular">{bestWindow?.label ?? 'Not scored yet'}</div>
             {bestWindow && (
-              <div className="font-mono text-[12px] text-[var(--sage)]">
+              <div className="mt-0.5 font-mono text-xs font-medium tabular text-[var(--sage-ink)]">
                 {bestWindow.attendanceCount}/{bestWindow.totalParticipants} in · {bestWindow.nights} nights
               </div>
             )}
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2">
-            <div className="mono-meta flex items-center gap-1 uppercase">
-              <MapPin size={11} /> top destination
+          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2.5">
+            <div className="mono-meta flex items-center gap-1.5 uppercase">
+              <MapPin size={12} aria-hidden="true" /> top destination
             </div>
-            <div className="mt-0.5 text-[14px] font-semibold">{topDestination ?? 'group still split'}</div>
-            <div className="mono-meta">
-              {outline.destination
-                ? `~${sgd(outline.destination.estFlightSgd)} flight · ~${sgd(outline.destination.estNightlyStaySgd)}/night stay`
-                : 'no destination economics'}
+            <div className="mt-1 text-[14.5px] font-semibold">{topDestination ?? 'Group still split'}</div>
+            <div className="mono-meta mt-0.5">
+              {outline.destination && transportLabel
+                ? `${transportLabel} · ~${sgd(outline.destination.estNightlyStaySgd)}/night stay`
+                : 'No destination economics'}
             </div>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2">
-            <div className="mono-meta flex items-center gap-1 uppercase">
-              <Wallet size={11} /> binding budget
+          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2.5">
+            <div className="mono-meta flex items-center gap-1.5 uppercase">
+              <Wallet size={12} aria-hidden="true" /> binding budget
             </div>
-            <div className="mt-0.5 font-mono text-[14px] font-semibold tabular">
-              {budgetAnalysis.groupHardCapSgd ? sgd(budgetAnalysis.groupHardCapSgd) : 'no hard cap'}
+            <div className="mt-1 font-mono text-[15px] font-semibold tabular">
+              {budgetAnalysis.groupHardCapSgd ? sgd(budgetAnalysis.groupHardCapSgd) : 'No hard cap'}
             </div>
-            <div className="mono-meta">{budgetAnalysis.bindingParticipant ? `${budgetAnalysis.bindingParticipant} is binding` : 'soft caps only'}</div>
+            <div className="mono-meta mt-0.5">
+              {budgetAnalysis.bindingParticipant ? `${budgetAnalysis.bindingParticipant} is binding` : 'Soft caps only'}
+            </div>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2">
-            <div className="mono-meta flex items-center gap-1 uppercase">
-              <Utensils size={11} /> dietary rules
+          <div className="rounded-[var(--radius-md)] border border-[var(--paper-line)] px-3 py-2.5">
+            <div className="mono-meta flex items-center gap-1.5 uppercase">
+              <Utensils size={12} aria-hidden="true" /> dietary rules
             </div>
-            <ul className="mt-0.5 space-y-0.5">
-              {dietaryChecklist.length === 0 && <li className="text-[12px] text-[var(--ink-faint)]">none declared</li>}
+            <ul className="mt-1.5 space-y-1.5">
+              {dietaryChecklist.length === 0 && (
+                <li className="text-xs text-[var(--ink-faint)]">None declared</li>
+              )}
               {dietaryChecklist.map((d) => (
-                <li key={d.key} className="flex items-start gap-1.5 text-[12px] text-[var(--ink)]">
-                  <button
-                    type="button"
-                    className="citation-chip mt-[1px] shrink-0"
-                    onClick={() => onJumpToCitation(d.citation.messageId)}
-                    title={`"${d.citation.quote}" — ${d.citation.sender}`}
-                    aria-label={`Jump to ${d.participant}'s dietary source`}
-                  >
-                    ✓
-                  </button>
-                  <span>
-                    <strong className="font-semibold">{d.participant}</strong>: {d.requirement}
+                <li key={d.key} className="space-y-1 text-[13px] leading-snug text-[var(--ink)]">
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <strong className="font-semibold">{d.participant}:</strong>
+                    <span>{d.requirement}</span>
                     <span
-                      className={`ml-1 font-mono text-[10px] uppercase ${
-                        d.strictness === 'hard' ? 'text-[var(--terracotta)]' : 'text-[var(--amber)]'
+                      className={`font-mono text-[11px] font-semibold uppercase ${
+                        d.strictness === 'hard'
+                          ? 'text-[var(--terracotta-ink)]'
+                          : 'text-[var(--amber-ink)]'
                       }`}
                     >
                       {d.strictness}
                     </span>
-                  </span>
+                  </div>
+                  <div>
+                    <CitationPill citation={d.citation} onJump={onJumpToCitation} compact />
+                  </div>
                 </li>
               ))}
             </ul>
           </div>
         </div>
+
+        {blockers.length > 0 && (
+          <div className="border-t border-[#f5c2a8] bg-[var(--terracotta-wash)] px-4 py-2.5">
+            <p className="text-xs font-semibold text-[var(--terracotta-ink)]">
+              Before booking, resolve: {blockers.map((b) => b.title).join(' · ')}
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Day-by-day */}
       <section>
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[15px]">Day-by-Day Outline</h3>
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[15.5px]">Day-by-Day Outline</h3>
           <span className="mono-meta uppercase">
             {proposal ? 'drafted by the mediator' : 'auto-synthesised from solver + destination tags'}
           </span>
         </div>
 
         {!proposal && (
-          <p className="mb-2 flex items-center gap-2 rounded-[var(--radius-md)] border border-dashed border-[var(--paper-line-strong)] bg-[var(--paper-sunken)] px-3 py-2 text-[12px] text-[var(--ink-soft)]">
-            <Sparkles size={13} className="shrink-0 text-[var(--terracotta)]" />
+          <p className="mb-2.5 flex items-center gap-2 rounded-[var(--radius-md)] border border-dashed border-[var(--paper-line-strong)] bg-[var(--paper-sunken)] px-3.5 py-2.5 text-[13px] text-[var(--ink-soft)]">
+            <Sparkles size={14} className="shrink-0 text-[var(--terracotta)]" aria-hidden="true" />
             Run the mediator on the Conflicts tab for a fully grounded day plan with costed activities.
           </p>
         )}
 
-        <ol className="space-y-2">
+        <ol className="space-y-2.5">
           {days.map((d, i) => (
             <li
               key={`${d.day}-${i}`}
-              className="rise-in rounded-[var(--radius-lg)] border border-[var(--paper-line)] bg-[var(--paper-raised)] px-3 py-2.5"
+              className="rise-in rounded-[var(--radius-lg)] border border-[var(--paper-line)] bg-[var(--paper-raised)] px-3.5 py-3"
               style={{ animationDelay: `${i * 40}ms` }}
             >
               <div className="flex items-baseline gap-2">
-                <span className="mono-meta uppercase">{d.day}</span>
-                <h4 className="text-[14px]">{d.title}</h4>
+                <span className="mono-meta font-semibold uppercase text-[var(--teal)]">{d.day}</span>
+                <h4 className="text-[14.5px]">{d.title}</h4>
               </div>
-              <ul className="mt-1 space-y-0.5">
+              <ul className="mt-1.5 space-y-1">
                 {d.highlights.map((h) => (
-                  <li key={`${d.day}-${h}`} className="flex gap-1.5 text-[13px] text-[var(--ink-soft)]">
-                    <span aria-hidden className="text-[var(--teal)]">
+                  <li key={`${d.day}-${h}`} className="flex gap-2 text-[13.5px] leading-snug text-[var(--ink-soft)]">
+                    <span aria-hidden="true" className="font-bold text-[var(--teal)]">
                       ·
                     </span>
-                    {h}
+                    <span>{h}</span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-sm)] bg-[var(--sage-wash)] px-2 py-1 text-[12px] text-[var(--sage)]">
-                <ListChecks size={12} className="mt-[2px] shrink-0" />
-                {d.dietaryNote}
+              <p className="mt-2 flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[#b9dec2] bg-[var(--sage-wash)] px-2.5 py-1.5 text-xs font-medium text-[var(--sage-ink)]">
+                <ListChecks size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>{d.dietaryNote}</span>
               </p>
             </li>
           ))}
@@ -362,13 +384,13 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
 
       {/* Solver's own conclusions */}
       {solved.summaryBullets.length > 0 && (
-        <section className="card px-4 py-3">
-          <h4 className="text-[13px] font-semibold">Solver conclusions</h4>
-          <ul className="mt-1.5 space-y-1">
+        <section className="card px-4 py-3.5">
+          <h4 className="text-[14px] font-semibold">Solver conclusions</h4>
+          <ul className="mt-2 space-y-1.5">
             {solved.summaryBullets.map((b) => (
-              <li key={b} className="flex gap-2 text-[13px] leading-relaxed text-[var(--ink-soft)]">
-                <span aria-hidden className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--teal)]" />
-                {b}
+              <li key={b} className="flex gap-2 text-[13.5px] leading-relaxed text-[var(--ink-soft)]">
+                <span aria-hidden="true" className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--teal)]" />
+                <span>{b}</span>
               </li>
             ))}
           </ul>
@@ -378,7 +400,7 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
       {/* Voice briefing */}
       <section className="card overflow-hidden">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--paper-line)] bg-[var(--paper-sunken)] px-4 py-2.5">
-          <h3 className="flex items-center gap-2 text-[14px]">
+          <h3 className="flex items-center gap-2 text-[15px]">
             <Headphones size={15} className="text-[var(--teal)]" />
             Voice Note Briefing
           </h3>
@@ -391,7 +413,7 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
                   setStyle(s);
                   if (playState !== 'idle') stopAudio();
                 }}
-                className={`rounded-[var(--radius-sm)] px-2 py-1 text-[12px] font-medium transition-colors ${
+                className={`rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-semibold transition-colors ${
                   style === s ? 'bg-[var(--teal)] text-[var(--paper)]' : 'text-[var(--ink-soft)] hover:text-[var(--teal)]'
                 }`}
               >
@@ -401,40 +423,42 @@ export function ItineraryTab({ session, onToast, onJumpToCitation }: ItineraryTa
           </div>
         </header>
 
-        <div className="space-y-2 px-4 py-3">
-          <button
-            type="button"
-            onClick={playBriefing}
-            className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--teal)] px-3.5 py-2 text-[13px] font-semibold text-[var(--paper)] transition-colors hover:bg-[var(--teal-bright)]"
-          >
-            {playState === 'loading' ? (
-              <LoaderCircle size={14} className="animate-spin" />
-            ) : playState === 'playing' ? (
-              <Square size={13} />
-            ) : (
-              <Play size={14} />
-            )}
-            {playState === 'playing'
-              ? 'Stop Voice TL;DR'
-              : playState === 'loading'
-                ? 'Synthesising…'
-                : 'Play Voice TL;DR (Gemini Audio)'}
-          </button>
+        <div className="space-y-3 px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={playBriefing}
+              className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--teal)] px-3.5 py-2 text-[13px] font-semibold text-[var(--paper)] transition-colors hover:bg-[var(--teal-bright)]"
+            >
+              {playState === 'loading' ? (
+                <LoaderCircle size={14} className="animate-spin" />
+              ) : playState === 'playing' ? (
+                <Square size={13} />
+              ) : (
+                <Play size={14} />
+              )}
+              {playState === 'playing'
+                ? 'Stop Voice TL;DR'
+                : playState === 'loading'
+                  ? 'Synthesising…'
+                  : 'Play Voice TL;DR (Gemini Audio)'}
+            </button>
 
-          <p className="rounded-[var(--radius-md)] bg-[var(--paper-sunken)] px-3 py-2 text-[12px] leading-relaxed text-[var(--ink-soft)]">
+            <button
+              type="button"
+              onClick={copySummary}
+              className="inline-flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--paper-line-strong)] bg-[var(--paper-raised)] px-3 py-2 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:border-[var(--teal)] hover:text-[var(--teal)]"
+            >
+              <Copy size={13} />
+              Copy Telegram Summary
+            </button>
+          </div>
+
+          <p className="rounded-[var(--radius-md)] bg-[var(--paper-sunken)] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--ink-soft)]">
             {briefingText}
           </p>
 
-          <button
-            type="button"
-            onClick={copySummary}
-            className="inline-flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--paper-line-strong)] bg-[var(--paper-raised)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition-colors hover:border-[var(--teal)] hover:text-[var(--teal)]"
-          >
-            <Copy size={13} />
-            Copy Telegram Summary
-          </button>
-
-          <pre className="max-h-56 overflow-auto rounded-[var(--radius-md)] border border-[var(--paper-line)] bg-[var(--paper-sunken)] px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--ink-soft)]">
+          <pre className="max-h-56 overflow-auto rounded-[var(--radius-md)] border border-[var(--paper-line)] bg-[var(--paper-sunken)] px-3.5 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-[var(--ink)]">
             {telegramSummary}
           </pre>
         </div>

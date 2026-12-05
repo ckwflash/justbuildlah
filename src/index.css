@@ -2,7 +2,7 @@
 
 /* ==========================================================================
    JioSync design tokens
-   Warm travel-dispatch aesthetic: alabaster paper, forest teal wayfinding,
+   Editorial Travel Dispatch: alabaster paper, forest teal wayfinding,
    terracotta for conflicts, sage for consensus.
    ========================================================================== */
 
@@ -11,35 +11,37 @@
   --paper: #fbf9f5;            /* warm alabaster base */
   --paper-raised: #ffffff;     /* cards */
   --paper-sunken: #f3efe7;     /* chat canvas, inset wells */
-  --paper-line: #e7e0d3;       /* hairline borders */
-  --paper-line-strong: #d6cdbc;
+  --paper-line: #e5ddd0;       /* hairline borders */
+  --paper-line-strong: #cfc4b2;
 
-  /* --- Ink -------------------------------------------------------------- */
+  /* --- Ink (all calibrated for WCAG AA >= 4.5:1 on paper/raised/sunken) - */
   --ink: #1c1917;              /* charcoal, primary text */
-  --ink-soft: #57534e;         /* secondary text */
-  --ink-faint: #8b8478;        /* metadata, timestamps */
+  --ink-soft: #4e4944;         /* secondary text (8.4:1 on white) */
+  --ink-faint: #676056;        /* metadata, timestamps (6.1:1 on white, 5.2:1 on sunken) */
 
   /* --- Brand ------------------------------------------------------------ */
   --teal: #134e4a;             /* forest teal — primary / wayfinding */
   --teal-bright: #17706a;
-  --teal-wash: #e3efec;
+  --teal-wash: #e5f1ee;
 
   /* --- Semantics -------------------------------------------------------- */
   --terracotta: #c2410c;       /* conflict, blocker, hard clash */
-  --terracotta-wash: #fdeee6;
-  --sage: #15803d;             /* consensus, agreement, solved */
-  --sage-wash: #e8f3ea;
+  --terracotta-ink: #9f3207;   /* WCAG AA >= 5.5:1 on terracotta-wash */
+  --terracotta-wash: #fdf0e8;
+  --sage: #15803d;             /* consensus, agreement, solved (icons/strokes) */
+  --sage-ink: #126a34;         /* WCAG AA >= 5.5:1 on sage-wash */
+  --sage-wash: #ecf6ee;
   --amber: #b45309;            /* warning, soft constraint */
-  --amber-wash: #fdf3e3;
+  --amber-ink: #8f4207;        /* WCAG AA >= 6.0:1 on amber-wash */
+  --amber-wash: #fdf4e4;
   --clay: #0f766e;             /* agent / system voice */
 
-  /* --- Participant hues (fallbacks; per-participant colours come from the
-         extracted state so each speaker keeps a stable identity chip) ----- */
+  /* --- Participant hues (WCAG AA fallbacks) ----------------------------- */
   --chip-1: #134e4a;
-  --chip-2: #c2410c;
-  --chip-3: #15803d;
-  --chip-4: #7c3aed;
-  --chip-5: #b45309;
+  --chip-2: #b43c0c;
+  --chip-3: #146c35;
+  --chip-4: #6d28d9;
+  --chip-5: #9a4708;
   --chip-6: #0369a1;
 
   /* --- Typography ------------------------------------------------------- */
@@ -50,11 +52,11 @@
   /* --- Motion ----------------------------------------------------------- */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 140ms;
-  --dur-flash: 1400ms;
+  --dur-flash: 1600ms;
 
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
 
   color-scheme: light;
 }
@@ -67,19 +69,23 @@
   --color-paper: #fbf9f5;
   --color-paper-raised: #ffffff;
   --color-paper-sunken: #f3efe7;
-  --color-paper-line: #e7e0d3;
+  --color-paper-line: #e5ddd0;
+  --color-paper-line-strong: #cfc4b2;
   --color-ink: #1c1917;
-  --color-ink-soft: #57534e;
-  --color-ink-faint: #8b8478;
+  --color-ink-soft: #4e4944;
+  --color-ink-faint: #676056;
   --color-teal: #134e4a;
   --color-teal-bright: #17706a;
-  --color-teal-wash: #e3efec;
+  --color-teal-wash: #e5f1ee;
   --color-terracotta: #c2410c;
-  --color-terracotta-wash: #fdeee6;
+  --color-terracotta-ink: #9f3207;
+  --color-terracotta-wash: #fdf0e8;
   --color-sage: #15803d;
-  --color-sage-wash: #e8f3ea;
+  --color-sage-ink: #126a34;
+  --color-sage-wash: #ecf6ee;
   --color-amber: #b45309;
-  --color-amber-wash: #fdf3e3;
+  --color-amber-ink: #8f4207;
+  --color-amber-wash: #fdf4e4;
   --color-clay: #0f766e;
 }
 
@@ -87,155 +93,174 @@
    Base
    ========================================================================== */
 
-html,
-body,
-#root {
-  height: 100%;
-}
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow-x: hidden;
+  }
 
-body {
-  margin: 0;
-  background-color: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-feature-settings: "ss01", "cv01";
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    caret-color: var(--teal);
+    font-feature-settings: "ss01", "cv01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ink);
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
 
-::selection {
-  background: var(--teal-wash);
-  color: var(--teal);
-}
+  a {
+    text-underline-offset: 3px;
+  }
 
-/* Scrollbars: quiet, in-palette */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--paper-line-strong) transparent;
-}
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-*::-webkit-scrollbar-thumb {
-  background: var(--paper-line-strong);
-  border-radius: 999px;
-  border: 3px solid var(--paper);
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-faint);
-}
+  ::selection {
+    background: var(--teal-wash);
+    color: var(--teal);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  /* Scrollbars: quiet, in-palette */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--paper-line-strong) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--paper-line-strong);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-faint);
+    background-clip: content-box;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
 }
 
 /* ==========================================================================
-   Utility helpers used across the console
+   Component primitives (layered so Tailwind utilities always win)
    ========================================================================== */
 
-.mono-meta {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-}
+@layer components {
+  .mono-meta {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    letter-spacing: 0.015em;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 
-.card {
-  background: var(--paper-raised);
-  border: 1px solid var(--paper-line);
-  border-radius: var(--radius-lg);
-}
+  .card {
+    background: var(--paper-raised);
+    border: 1px solid var(--paper-line);
+    border-radius: var(--radius-lg);
+  }
 
-/* Citation chip — clickable jump-to-source */
-.citation-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: var(--radius-sm);
-  background: var(--teal-wash);
-  color: var(--teal);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out-soft),
-    color var(--dur-fast) var(--ease-out-soft);
-}
-.citation-chip:hover {
-  background: var(--teal);
-  color: var(--paper);
-}
+  /* Citation chip — clickable jump-to-source */
+  .citation-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.125rem 0.475rem;
+    border-radius: var(--radius-sm);
+    background: var(--teal-wash);
+    color: var(--teal);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) var(--ease-out-soft),
+      border-color var(--dur-fast) var(--ease-out-soft),
+      color var(--dur-fast) var(--ease-out-soft);
+  }
+  .citation-chip:hover {
+    background: var(--teal);
+    color: var(--paper);
+  }
 
-/* Availability cells in the date grid */
-.cell-available {
-  background: var(--sage-wash);
-  color: var(--sage);
-}
-.cell-unavailable {
-  background: var(--terracotta-wash);
-  color: var(--terracotta);
-}
-.cell-prefer-avoid {
-  background: var(--amber-wash);
-  color: var(--amber);
-}
-.cell-unknown {
-  background: var(--paper-sunken);
-  color: var(--ink-faint);
+  /* Availability cells in the date grid (WCAG AA verified) */
+  .cell-available {
+    background: var(--sage-wash);
+    color: var(--sage-ink);
+  }
+  .cell-unavailable {
+    background: var(--terracotta-wash);
+    color: var(--terracotta-ink);
+  }
+  .cell-prefer-avoid {
+    background: var(--amber-wash);
+    color: var(--amber-ink);
+  }
+  .cell-unknown {
+    background: var(--paper-sunken);
+    color: var(--ink-faint);
+  }
 }
 
 /* ==========================================================================
    Jumped-citation highlight flash
-   When a user clicks a citation, the source message scrolls into view and
-   flashes so the provenance chain is obvious.
+   Full-perimeter ring + teal wash (no side-tab bar) so the provenance chain
+   is unmistakable when jumping from any Truth Board citation to Telegram.
    ========================================================================== */
 
 @keyframes jiosync-highlight-flash {
   0% {
-    background-color: color-mix(in srgb, var(--teal-wash) 90%, transparent);
-    box-shadow: inset 3px 0 0 var(--teal);
-  }
-  18% {
-    background-color: color-mix(in srgb, var(--teal-wash) 100%, transparent);
+    background-color: var(--teal-wash);
     box-shadow:
-      inset 3px 0 0 var(--teal),
-      0 0 0 4px color-mix(in srgb, var(--teal) 14%, transparent);
+      0 0 0 2px var(--teal),
+      0 8px 22px -12px rgba(19, 78, 74, 0.45);
+  }
+  28% {
+    background-color: var(--teal-wash);
+    box-shadow:
+      0 0 0 2px var(--teal),
+      0 0 0 5px color-mix(in srgb, var(--teal) 14%, transparent);
   }
   100% {
-    background-color: transparent;
-    box-shadow: inset 3px 0 0 transparent;
+    background-color: color-mix(in srgb, var(--teal-wash) 55%, var(--paper-raised));
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--teal) 55%, transparent);
   }
 }
 
 .highlight-flash {
-  animation: jiosync-highlight-flash var(--dur-flash) var(--ease-out-soft) 1;
+  animation: jiosync-highlight-flash var(--dur-flash) var(--ease-out-soft) 1 forwards;
   border-radius: var(--radius-md);
 }
 
 @keyframes jiosync-rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -244,7 +269,7 @@ h4 {
 }
 
 .rise-in {
-  animation: jiosync-rise 320ms var(--ease-out-soft) 1 both;
+  animation: jiosync-rise 280ms var(--ease-out-soft) 1 both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -258,6 +283,6 @@ h4 {
   }
   .highlight-flash {
     background-color: var(--teal-wash);
-    box-shadow: inset 3px 0 0 var(--teal);
+    box-shadow: 0 0 0 2px var(--teal);
   }
 }

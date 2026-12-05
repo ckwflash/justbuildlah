@@ -340,35 +340,38 @@ export default function App() {
       />
 
       {/* Mobile pane switcher */}
-      <div className="flex shrink-0 gap-1 border-b border-[var(--paper-line)] bg-[var(--paper-sunken)] px-2 py-1.5 lg:hidden">
+      <div className="flex shrink-0 gap-1.5 border-b border-[var(--paper-line)] bg-[var(--paper-sunken)] px-3 py-2 lg:hidden">
         {(
           [
-            ['chat', 'Telegram chat', MessagesSquare],
-            ['board', 'Truth Board', LayoutPanelTop],
+            ['chat', 'Telegram chat', `${session.messages.length}`, MessagesSquare],
+            ['board', 'Truth Board', `${Math.round(session.solved.readinessScore)}%`, LayoutPanelTop],
           ] as const
-        ).map(([id, label, Icon]) => (
+        ).map(([id, label, meta, Icon]) => (
           <button
             key={id}
             type="button"
             onClick={() => setMobilePane(id)}
             aria-pressed={mobilePane === id}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-md)] px-2 py-1.5 text-[12.5px] font-medium transition-colors ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 py-1.5 text-[13px] font-semibold transition-colors ${
               mobilePane === id
-                ? 'bg-[var(--paper-raised)] text-[var(--teal)]'
-                : 'text-[var(--ink-soft)]'
+                ? 'border-[var(--paper-line-strong)] bg-[var(--paper-raised)] text-[var(--teal)]'
+                : 'border-transparent text-[var(--ink-soft)] hover:text-[var(--ink)]'
             }`}
           >
-            <Icon size={13} />
-            {label}
+            <Icon size={14} />
+            <span>{label}</span>
+            <span className="rounded-full bg-[var(--paper-sunken)] px-1.5 py-0.5 font-mono text-[11px] font-medium tabular text-[var(--ink-faint)]">
+              {meta}
+            </span>
           </button>
         ))}
       </div>
 
-      <main className="grid min-h-0 flex-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[460px_1fr]">
+      <main className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[440px_1fr] xl:grid-cols-[460px_1fr]">
         {/* Left: source chat */}
         <section
           aria-label="Telegram source chat"
-          className={`min-h-0 border-r border-[var(--paper-line)] lg:block ${
+          className={`min-h-0 min-w-0 overflow-hidden lg:block lg:border-r lg:border-[var(--paper-line)] ${
             mobilePane === 'chat' ? 'block' : 'hidden'
           }`}
         >
@@ -384,7 +387,7 @@ export default function App() {
         {/* Right: derived truth */}
         <section
           aria-label="Live trip truth board"
-          className={`min-h-0 lg:block ${mobilePane === 'board' ? 'block' : 'hidden'}`}
+          className={`min-h-0 min-w-0 overflow-hidden lg:block ${mobilePane === 'board' ? 'block' : 'hidden'}`}
         >
           <TruthBoard
             session={session}
@@ -404,10 +407,10 @@ export default function App() {
           <div
             key={t.id}
             role="status"
-            className={`rise-in pointer-events-auto flex items-start gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-[12.5px] shadow-[0_10px_30px_-16px_rgba(28,25,23,0.5)] ${
+            className={`rise-in pointer-events-auto flex items-start gap-2 rounded-[var(--radius-md)] border px-3 py-2.5 text-[13px] shadow-[0_10px_28px_-14px_rgba(28,25,23,0.45)] ${
               t.tone === 'error'
-                ? 'border-[#fbd5c2] bg-[var(--terracotta-wash)] text-[var(--terracotta)]'
-                : 'border-[var(--paper-line)] bg-[var(--paper-raised)] text-[var(--ink)]'
+                ? 'border-[#f5c2a8] bg-[var(--terracotta-wash)] text-[var(--terracotta-ink)]'
+                : 'border-[var(--paper-line-strong)] bg-[var(--paper-raised)] text-[var(--ink)]'
             }`}
           >
             <span className="flex-1">{t.message}</span>
