@@ -31,6 +31,18 @@ export interface PipelineFinding {
   description?: string;
   /** Pipeline-chosen evidence frame timestamp (seconds) if any. */
   evidenceTimestampSec?: number;
+  /**
+   * Human-audited physical issue identity key, REQUIRED for a match (the
+   * matcher never infers identity from time/category; a finding without it
+   * cannot match and is scored as a false positive). Saved producers must
+   * supply this at the prediction/audit seam — not via unsafe casts.
+   */
+  matchedPhysicalIssueKey?: string;
+  /**
+   * Explicit flag that the evidence frame visibly supports the identity;
+   * required (=== true) for tolerance (≤2 s) matches.
+   */
+  evidenceSupportsIdentity?: boolean;
 }
 
 /** What a pipeline must return for one clip — failure states are values, not throws. */

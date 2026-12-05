@@ -59,6 +59,12 @@ export interface ClipScoreInput {
   /** Finding ids in the candidate vs uncertain queues. */
   candidateCount: number;
   uncertainCount: number;
+  /** Candidate-queue results (independent pass; duplicate_fp included in fp). */
+  candidateTp: number;
+  candidateFp: number;
+  /** Combined candidate+uncertain queue results (independent per-queue matching). */
+  combinedTp: number;
+  combinedFp: number;
   unassessedSeconds: number;
   requestCount: number;
   latencyMs: number;
@@ -124,14 +130,18 @@ export function aggregate(
   const failedClips = clips.filter((c) => c.match === null);
   const gtIssues = clips.reduce((s, c) => s + c.gtIssueCount, 0);
 
-  const tp = clips.reduce((s, c) => s + (c.match?.truePositives ?? 0), 0);
+  const tp = clips.reduce((s, c) => s + c.candidateTp, 0);
   const dup = clips.reduce((s, c) => s + (c.match?.duplicates ?? 0), 0);
-  const fp = clips.reduce((s, c) => s + (c.match?.falsePositives ?? 0), 0);
-
-  // Combined queue: uncertain-queue findings add recall chances; a simple
-  // proxy consistent with the spec's queues: combined tp = tp + uncertain
-  // findings that matched (supplied via perCategoryQueue sums upstream), and
-  // fp likewise. Here we use the clip-level numbers directly:
+  // Candidate FP from the INDEPENDENT candidate-queue pass (defect 4 at the
+  // aggregate level: the audit `match` includes uncertain findings and must
+  // never inflate candidate metrics).
+  const fp = clips.reduce((s, c) => s + c.candidateFp, 0);
+  // Combined queue: candidate and uncertain queues are matched INDEPENDENTLY
+  // (an uncertain finding can never steal a candidate's TP). A GT issue
+  // matched by either queue is one combined TP; a GT matched by BOTH queues
+  // contributes one extra combined FP (the redundant prediction).
+  const combinedTp = clips.reduce((s, c) => s + c.combinedTp, 0);
+  const combinedFp = clips.reduce((s, c) => s + c.combinedFp, 0);
   const clipMinutes = clips.reduce((s, c) => s + (c.durationSec ?? 0) / 60, 0);
 
   return {
@@ -148,11 +158,11 @@ export function aggregate(
       precision: counted("candidate_precision", tp, tp + fp),
     },
     combined: {
-      // Placeholder pending full queue-level inputs; populated by computeQueueMetrics.
-      tp,
-      fp,
-      recall: counted("combined_recall", tp, gtIssues),
-      precision: counted("combined_precision", tp, tp + fp),
+      // Independent per-queue matching, unioned at the GT-issue level.
+      tp: combinedTp,
+      fp: combinedFp,
+      recall: counted("combined_recall", combinedTp, gtIssues),
+      precision: counted("combined_precision", combinedTp, combinedTp + combinedFp),
     },
     falsePositivesPerMinute: {
       value: clipMinutes > 0 ? fp / clipMinutes : null,
@@ -167,7 +177,7 @@ export function aggregate(
     },
     unassessedDurationSec: clips.reduce((s, c) => s + c.unassessedSeconds, 0),
     sampledFrameCoverage: {
-      value: null, // set by computeQueueMetrics when coverage data exists
+      value: null, // set when sampled-frame coverage data exists
       coveredSec: 0,
       totalAssessedSec: 0,
     },
