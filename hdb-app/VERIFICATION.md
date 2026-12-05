@@ -95,17 +95,20 @@ with ffprobe against actual files:
   adapter correctly returned failed-status answers that the pipeline records as
   **unassessed, never as negatives**.
 
-## Live model status (no fake data)
+## Cloud Run deployment and real-model verification
 
-No live Gemini call succeeded during this verification because no API key is
-present in this environment. The end-to-end runs above used either injected
-deterministic adapters (tests) or the real `LiveDecisionAdapter` without a key,
-which produced `call_failed` unassessed records (visible in the container check:
-`surface_quality status=failed → unassessed: provider call failed`). This is the
-designed behaviour and is reported as-is: **no fake live-model data is claimed as a
-successful real call.** A live-call demonstration requires the owner to supply
-`GEMINI_API_KEY` (e.g. via the Gemini CLI config environment) and re-run
-`npm start` + `npm run browser-check`.
+Deployed 5 December 2026 from pushed commit `499b3fe`, project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `hdb-checker-00001-v2k`.
+
+- Public URL: https://hdb-checker-455239538411.asia-southeast1.run.app
+- Canonical URL: https://hdb-checker-73l5y3lskq-as.a.run.app
+- Root page: HTTP 200. Judging health endpoint `/api/health`: HTTP 200 with status ok.
+- Exact external `/healthz`: Google Frontend HTTP 404 before the container, despite the local route/test returning 200. Cloud Run reserves this path; coordinator explicitly accepted `/api/health` for judging. See https://issuetracker.google.com/issues/554732235 . This is an accepted platform limitation, not a claimed successful `/healthz` check.
+- Live smoke: an explicitly derived 0.6-second MP4 of the public clean-room fixture (not a real recorded HDB walkthrough) returned HTTP 200, complete, two real Decision 1 calls, 4218 input tokens, two assessable frames, no call errors, 3710 ms analysis time. This proves deployment/inference connectivity, not accuracy.
+- Returned evidence endpoint: HTTP 200, image SHA256 equals returned manifest SHA256, timestamp response header equals source timestamp.
+- Real generated 61-second clip: HTTP 413, too_long, zero model calls.
+- Owner key injected through runtime environment from a temporary mode-0600 file outside the repository; file deleted after deploy. Credential was not placed in image, source or logs.
+- Container dependency correction: `/hdb-classifier/node_modules` links to installed `/app/node_modules`, allowing the shared live adapter to import the SDK at runtime.
+- Actual demo-phone clip is still unavailable; phone-specific codec, playback and recording verification remain human work.
 
 ## Browser automated check
 
@@ -141,8 +144,8 @@ landing the player on the clicked row's true timestamp, fixture within 25 MiB.
 | Deterministic tests with injectable adapter | MET | 16/16 via injected adapters; no key needed |
 | Default runtime real classifier via env key only | MET | LiveDecisionAdapter env-only; no key in repo |
 | Docker image serving own static+server, ffmpeg, health, PORT | MET | builds and runs; /api/health + /healthz + static + 413 verified in container |
-| Cloud Run deployment | BLOCKED | gcloud `invalid_grant` (account deleted) — pre-existing, not repaired per instructions; deployment NOT claimed |
-| Live Gemini call demonstration | NOT DONE | no API key in this environment; unassessed-not-fabricated behaviour verified instead |
+| Cloud Run deployment | MET | Live URLs and revision above; page and accepted judging endpoint /api/health return200; external /healthz reserved-path limitation accepted by coordinator |
+| Live Gemini call demonstration | MET for connectivity only | Deployed smoke completed two actual Decision1 calls; derived public-photo clip explicitly labelled, no real-flat accuracy claim |
 | Real demo phone clip end-to-end | NOT DONE | clip absent on this machine — human validation required with an owner-provided recording |
 | Uncompressed >25 MiB HTTP rejection at full 25 MiB scale | PARTIAL | cap logic tested at small scale and enforced on the stream; no 26 MiB fixture was generated (cheap to add if review wants it) |
 
