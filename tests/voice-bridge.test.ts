@@ -254,6 +254,70 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe('start handshake and validation', () => {
+  it('forwards the optional server-owned voice from ResolvedCallContext to provider config (ticket 05 voice lane)', async () => {
+    harness = await makeHarness();
+    const opened: VoiceCallConfig[] = [];
+    const voiceSpy = new Proxy(harness.provider, {
+      get(target, prop, receiver) {
+        if (prop === 'openCall') {
+          return (config: VoiceCallConfig, handler: VoiceEventHandler): VoiceCall => {
+            opened.push(config);
+            return Reflect.get(target, prop, receiver).call(target, config, handler);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    harness.bridge.close();
+    harness.server.close();
+    await once(harness.server, 'close');
+
+    const httpServer = createServer();
+    await new Promise<void>((resolve) => httpServer.listen(PORT, '127.0.0.1', resolve));
+    const bridge = attachVoiceBridge(httpServer, {
+      provider: withReady(voiceSpy as unknown as FakeVoiceProvider),
+      mission: harness.mission,
+      clock: harness.clock.clock,
+      log: () => {},
+    });
+    httpServer.on('upgrade', (req, socket, head) => bridge.handleUpgrade(req, socket, head));
+    harness.server = httpServer;
+    harness.bridge = bridge;
+
+    // Case 1: voice present — forwarded untouched to the provider only.
+    harness.resolveResult = {
+      ok: true,
+      context: { claims: 'SERVER AUTHORED FACTS ONLY', remainingCapMs: 60_000, voice: 'Kore' },
+    };
+    const ws1 = await openSocket(harness.url);
+    sockets.push(ws1);
+    const rec1 = new ClientRecorder();
+    rec1.attach(ws1);
+    ws1.send(JSON.stringify({ type: 'start', missionId: 'mission-1', callId: 'call-1' }));
+    await rec1.waitFor('ready');
+    expect(opened).toHaveLength(1);
+    expect(opened[0]!.voice).toBe('Kore');
+    // Voice is provider-bound: it never reaches the browser frames.
+    expect(rec1.frames.every((f) => f['voice'] === undefined)).toBe(true);
+
+    ws1.send(JSON.stringify({ type: 'hangup' }));
+    await rec1.waitFor('ended');
+
+    // Case 2: voice absent — openCall config carries no voice key (exact).
+    harness.resolveResult = {
+      ok: true,
+      context: { claims: 'SERVER AUTHORED FACTS ONLY', remainingCapMs: 60_000 },
+    };
+    const ws2 = await openSocket(harness.url);
+    sockets.push(ws2);
+    const rec2 = new ClientRecorder();
+    rec2.attach(ws2);
+    ws2.send(JSON.stringify({ type: 'start', missionId: 'mission-2', callId: 'call-2' }));
+    await rec2.waitFor('ready');
+    expect(opened).toHaveLength(2);
+    expect('voice' in opened[1]!).toBe(false);
+  });
+
   it('sends ready after a valid start with server-validated call', async () => {
     harness = await makeHarness();
     const ws = await openSocket(harness.url);

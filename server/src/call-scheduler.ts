@@ -292,6 +292,35 @@ export class CallScheduler {
     return true;
   }
 
+  /**
+   * Re-queue an encounter whose voice session failed on OUR side (provider
+   * error), so the learner can retry the SAME encounter: the call is
+   * delivered again as soon as the line is free, keeping its neutral id and
+   * label (ticket05 AC10 — a provider failure never marks the learner wrong
+   * nor skips an encounter). The original ended call keeps its
+   * 'provider_failure' end reason in the history; the re-queued delivery
+   * gets a FRESH call id, exactly like any other ring. Idempotent per
+   * encounter: re-queueing while the same encounter is already pending or
+   * live is a no-op. Returns false if the mission has ended or the
+   * encounter is not part of the schedule.
+   */
+  requeueEncounter(now: number, encounterId: string): boolean {
+    const t = this.sanitizeTime(now);
+    if (this.missionEnd) return false;
+    const entry = this.schedule.find((c) => c.encounterId === encounterId);
+    if (!entry) return false;
+    const pending =
+      this.nextQueueIndex < this.schedule.length &&
+      this.schedule[this.nextQueueIndex]!.encounterId === encounterId;
+    const live = this.currentCall()?.encounterId === encounterId;
+    if (pending || live) return false;
+    // Drop it into the queue directly after the not-yet-delivered entries so
+    // undelivered encounters keep their relative order and the retry rings
+    // right after the current call finishes.
+    this.schedule.splice(this.nextQueueIndex, 0, { ...entry, availableFromMs: t });
+    return true;
+  }
+
   // -- queries --------------------------------------------------------------
 
   /** Call id of the live call (ringing/connecting/active), or null. */

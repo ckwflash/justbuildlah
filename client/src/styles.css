@@ -1,0 +1,282 @@
+/*
+ * Scam Gym workspace styles (ticket 06 foundation).
+ * Imported later by the integrator. No external assets, no font downloads.
+ * Focus: 360px-first responsive layout, high-contrast keyboard focus,
+ * non-colour-only badges, reduced motion.
+ */
+
+:root {
+  --sg-text: #1a1a2e;
+  --sg-bg: #ffffff;
+  --sg-surface: #f4f5f7;
+  --sg-border: #b9bdc7;
+  --sg-accent: #0b57d0;
+  --sg-focus: #0b57d0;
+  --sg-danger-ink: #1a1a2e;
+  --sg-space-1: 0.25rem;
+  --sg-space-2: 0.5rem;
+  --sg-space-3: 0.75rem;
+  --sg-space-4: 1rem;
+  --sg-space-6: 1.5rem;
+  --sg-tap: 48px; /* minimum tap target */
+  --sg-measure: 68ch; /* readable line length on desktop */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--sg-bg);
+  color: var(--sg-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ---- High-contrast keyboard focus (never colour alone: outline + offset) ---- */
+
+:focus-visible {
+  outline: 3px solid var(--sg-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---- Interactive elements: large tap targets ---- */
+
+button,
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+select,
+a[role="button"] {
+  min-height: var(--sg-tap);
+  font: inherit;
+}
+
+button {
+  padding: var(--sg-space-2) var(--sg-space-3);
+  min-width: 44px;
+  border: 1px solid var(--sg-border);
+  border-radius: 6px;
+  background: var(--sg-surface);
+  color: var(--sg-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--sg-accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+select {
+  padding: var(--sg-space-2) var(--sg-space-3);
+  border: 1px solid var(--sg-border);
+  border-radius: 6px;
+  background: var(--sg-bg);
+  color: var(--sg-text);
+}
+
+/* ---- Layout: single column on 360px, capped measure on desktop ---- */
+
+body > * {
+  width: 100%;
+}
+
+main,
+section,
+.mission,
+.workspace {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-inline: var(--sg-space-3);
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 48rem) {
+  main,
+  section,
+  .mission,
+  .workspace {
+    padding-inline: var(--sg-space-6);
+  }
+}
+
+section {
+  margin-block-end: var(--sg-space-6);
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin-block: var(--sg-space-4) var(--sg-space-2);
+  overflow-wrap: break-word;
+}
+
+p,
+li,
+label,
+td,
+th,
+dd,
+dt {
+  max-width: var(--sg-measure); /* readable line lengths */
+  overflow-wrap: break-word;
+}
+
+ul,
+ol {
+  padding-inline-start: var(--sg-space-6);
+}
+
+li {
+  margin-block-end: var(--sg-space-2);
+}
+
+/* ---- No horizontal overflow at 360px ---- */
+
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto; /* contained scroll, never page-level overflow */
+}
+
+pre,
+code {
+  overflow-wrap: anywhere;
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ---- Badges: never colour alone (prefix glyph + border + text) ---- */
+
+[data-status],
+.badge,
+[class*="badge"] {
+  display: inline-block;
+  padding: 2px var(--sg-space-2);
+  border: 1px solid var(--sg-border);
+  border-radius: 999px;
+  font-weight: 600;
+  min-height: 24px;
+}
+
+[data-status="ok"]::before,
+[data-status="done"]::before,
+.badge-ok::before {
+  content: "✓ ";
+}
+
+[data-status="missing"]::before,
+[data-status="pending"]::before,
+.badge-pending::before {
+  content: "! ";
+}
+
+[data-status="risk"]::before,
+[data-status="unsafe"]::before,
+.badge-risk::before {
+  content: "▲ ";
+}
+
+/* ---- Call cards, portal, results: well spaced ---- */
+
+.assessment,
+.encounter,
+.call-card,
+[data-testid="assessment-section"] > div,
+[data-testid="assessment-section"] .assessment {
+  border: 1px solid var(--sg-border);
+  border-radius: 8px;
+  padding: var(--sg-space-3);
+  margin-block-end: var(--sg-space-4);
+  background: var(--sg-bg);
+}
+
+.classification-controls,
+.verification-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sg-space-2);
+  margin-block: var(--sg-space-2);
+}
+
+.classification-controls button,
+.verification-controls button {
+  flex: 1 1 9rem; /* wrap instead of squeezing on 360px */
+}
+
+.reason-label {
+  display: block;
+  margin-block: var(--sg-space-2);
+}
+
+.reason-label input {
+  width: 100%;
+  margin-block-start: var(--sg-space-1);
+}
+
+/* ---- Details/summary: persistent disclosure affordance ---- */
+
+details {
+  border: 1px solid var(--sg-border);
+  border-radius: 8px;
+  padding: var(--sg-space-2) var(--sg-space-3);
+  margin-block-end: var(--sg-space-3);
+}
+
+details > summary {
+  cursor: pointer;
+  min-height: var(--sg-tap);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Screen-reader only helper ---- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

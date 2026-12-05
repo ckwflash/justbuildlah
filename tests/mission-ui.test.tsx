@@ -244,7 +244,7 @@ describe('mission workspace UI', () => {
     const runningView = s.getState();
     expect(runningView.state).toBe('running');
     s.payFee(OFFICIAL_FEE_ID);
-    const completeView = s.getState();
+    const completeView = s.endExercise();
     expect(completeView.state).toBe('complete');
 
     // The start response is already the terminal view; a slow, stale poll
@@ -412,7 +412,9 @@ describe('mission workspace UI', () => {
     expect(duringRaw).not.toContain('info_exposed');
     expect(duringRaw).not.toContain('unverified');
     s.payFee(OFFICIAL_FEE_ID);
-    const completeView = s.getState();
+    // Ticket05: the fee completes the checklist but does not auto-end while
+    // encounters remain unoffered; End exercise is the immediate result.
+    const completeView = s.endExercise();
     expect(completeView.state).toBe('complete');
     expect(completeView.outcome?.completed).toBe(true);
     expect(completeView.outcome?.lostCents).toBe(SCAM_FEE_CENTS);

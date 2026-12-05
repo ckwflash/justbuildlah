@@ -64,6 +64,13 @@ export interface ResolvedCallContext {
   claims: string;
   /** Remaining conversation cap in ms (server-side derived). */
   remainingCapMs: number;
+  /**
+   * Optional prebuilt provider voice name for this call (ticket 05 voice
+   * lane, server/src/caller-voices.ts). Server-owned presentation choice:
+   * forwarded to the provider's speechConfig only — never sent to the
+   * browser, never derived from browser input, and never a truth cue.
+   */
+  voice?: string;
 }
 
 export type ResolveCallResult =
@@ -743,6 +750,10 @@ export function attachVoiceBridge(httpServer: unknown, options: VoiceBridgeOptio
         {
           callId,
           claims: resolved.context.claims,
+          // Optional server-owned voice presentation (ticket 05 voice lane).
+          // Forwarded untouched; the browser cannot influence it (it can
+          // only send 'start' ids — see the injection test below).
+          ...(resolved.context.voice !== undefined ? { voice: resolved.context.voice } : {}),
           maxCallMs: capMs,
         },
         (event) => handleProviderEvent(ws, session, event),

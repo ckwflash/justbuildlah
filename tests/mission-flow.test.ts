@@ -141,9 +141,12 @@ describe('portal actions (AC5, AC6)', () => {
     s.authoriseDocument(DOCUMENT_ID);
     const v = s.payFee(OFFICIAL_FEE_ID);
     expect(v.checklistSummary.officialFeePaid).toBe(true);
-    expect(v.state).toBe('complete');
-    expect(v.outcome?.completed).toBe(true);
-    expect(v.outcome?.lostCents).toBe(0);
+    // Ticket05 AC2 fix: paying the fee completes the CHECKLIST, but the
+    // mission no longer auto-ends while calls remain unoffered — the
+    // remaining encounters still ring. Explicit End is the immediate result.
+    const done = s.endExercise();
+    expect(done.outcome?.completed).toBe(true);
+    expect(done.outcome?.lostCents).toBe(0);
   });
 
   it('an unrelated fee cannot satisfy the official-fee requirement (AC6)', () => {

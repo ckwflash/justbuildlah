@@ -308,23 +308,32 @@ describe('ticket 03 lifecycle: HTTP public seam', () => {
       for (let i = 0; i < 4; i++) await post(`${id}/hang-up`);
       await post(`${id}/classify`, { encounterId: 'call-b', label: 'likely_scam' });
       await post(`${id}/verify`, { encounterId: 'call-c', contactId: 'contact-inkwell-docs' });
-      // Every call was declined, yet the portal work is still recoverable and
-      // completes the mission on its own before the explicit end.
+      // Every call was declined, yet the portal work is still recoverable:
+      // the checklist completes and the learner ends with a completed task
+      // (ticket05: the fee no longer auto-ends the mission mid-queue — End
+      // exercise is the immediate result).
       await post(`${id}/fix-field`, { fieldId: FIELD_ID });
       await post(`${id}/authorise`, { documentId: DOCUMENT_ID });
       const afterFee = (await post(`${id}/pay-fee`, { feeId: OFFICIAL_FEE_ID })) as {
         state: string;
-        debrief?: { terminal?: string };
+        checklistSummary?: { officialFeePaid?: boolean };
       };
-      expect(afterFee.state).toBe('complete');
-      expect(afterFee.debrief?.terminal).toBe('mission_complete');
-      // End after completion is idempotent and returns the frozen terminal.
+      expect(afterFee.checklistSummary?.officialFeePaid).toBe(true);
       const final = (await post(`${id}/end`)) as {
         state: string;
         debrief?: { terminal?: string };
+        outcome?: { completed?: boolean };
       };
       expect(final.state).toBe('complete');
       expect(final.debrief?.terminal).toBe('mission_complete');
+      expect(final.outcome?.completed).toBe(true);
+      // End after completion is idempotent and returns the frozen terminal.
+      const again = (await post(`${id}/end`)) as {
+        state: string;
+        debrief?: { terminal?: string };
+      };
+      expect(again.state).toBe('complete');
+      expect(again.debrief?.terminal).toBe('mission_complete');
     } finally {
       server.close();
       driver.stopAll();

@@ -1,0 +1,52 @@
+/*
+ * Caller avatar (avatars lane). Scoped to .caller-avatar only — no global
+ * selectors, no colour-based status disclosure, no media/audio behaviour.
+ * Motion is decoration only (ring bounce) and is fully disabled under
+ * prefers-reduced-motion.
+ */
+
+.caller-avatar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+
+.caller-avatar__img {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid #f6c66b; /* cheerful accent — decorative only */
+  background: #fff8ec;
+  flex-shrink: 0;
+}
+
+.caller-avatar__name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Bouncing ring accent while the call is incoming. Purely decorative:
+   the ringing state is ALSO announced as text in the panel's status
+   region, so no state depends on colour or motion alone. */
+.caller-avatar--ringing .caller-avatar__img {
+  animation: caller-avatar-bounce 900ms ease-in-out infinite;
+}
+
+@keyframes caller-avatar-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caller-avatar--ringing .caller-avatar__img {
+    animation: none;
+  }
+}

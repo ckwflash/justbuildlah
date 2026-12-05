@@ -49,3 +49,13 @@ Pending later scope: all four voice encounters, retry/recovery hardening, early-
 ### Live voice verification
 
 Commit `f263d3a` deployed as `scam-gym-00002-8qv` with the Secret Manager binding confirmed. All three real Chromium voice tests pass against Cloud Run in 18.5 seconds: denied permission opens no voice socket; ending during pending permission stops late tracks; real microphone PCM reaches Gemini, native audio returns and is scheduled for playback, captions render, and hang-up leaves zero live capture tracks with no audio scheduled after synchronous teardown. The test records its playback baseline at the hang-up event, rather than before an asynchronous click while audio is still legitimately streaming.
+
+## Ticket 05 — all callers, lifecycle, and owner-requested cast
+
+All four encounters now use canonical authored claims through the same voice interface. Provider failure preserves mission work and requeues the same caller with a fresh call ID; stale callbacks cannot end a different caller. Standard completion waits until all four callers have been offered and the live queue is finished, while End exercise and the mission cap remain immediate and preserve truthful checklist outcomes. This closes the early-completion AC2 gap noted at ticket 03.
+
+Voice caps use the session's injected absolute clock when compared with the scheduler's absolute deadline. The epoch-based regression catches the incorrect comparison with relative elapsed time. Idle voice work is bounded independently of browser polling. Worker validation reports the combined suite passing (363 tests), build passing, and ordinary browser checks passing; unfinished coaching files are excluded from this deployment.
+
+Owner changes: four distinct Gemini native voices per mission, with assignments rotated from a server-owned random mission ID across replays; and four static goofy portraits plus a neutral fallback. The portraits use equally friendly styling with props-only differentiation, no answer cues, and neutral filenames. They are 384px WebP files, 13–28 KB each, generated with `gemini-nano-banana-2.1` through the explicitly authorized CLI fallback. Ring decoration respects reduced motion; names, captions, focus controls and test IDs remain accessible.
+
+Loop improvement: review real epoch timestamps as well as zero-based fake clocks, verify distinct native voice configs with actual provider output, and inspect portraits together for classification cues. The next deployment carries both owner changes with ticket 05, preserving the already verified audible revision until ready.

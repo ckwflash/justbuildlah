@@ -260,12 +260,11 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
   // or a call is currently live (ringing/active) waiting to be declined.
   const liveCall = view.scheduler?.current != null;
   const callsRemaining = view.scheduler ? view.scheduler.queuedCount > 0 : view.encountersSeen.length < 4;
-  // Ticket04: only the FIRST authored call is voice-enabled; the rest stay
-  // text-only for now. The current call id is the neutral scheduler.callId —
-  // passed verbatim to the voice panel, never treated as truth.
+  // Ticket05: EVERY current call is voice-enabled through the same panel —
+  // not just the first encounter. The call id is the neutral scheduler id,
+  // passed verbatim; capture requires the panel's explicit Start action
+  // (no auto mic).
   const currentCall = view.scheduler?.current ?? null;
-  const isFirstCall =
-    currentCall != null && view.scheduler!.calls[0]?.callId === currentCall.callId;
 
   return (
     <div className="app-shell">
@@ -381,11 +380,12 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
               </button>
             </div>
           ) : null}
-          {isFirstCall && currentCall ? (
+          {currentCall ? (
             <VoicePanel
               missionId={view.missionId}
               callId={currentCall.callId}
               callerName={currentCall.displayLabel}
+              encounterId={currentCall.encounterId}
               callState={currentCall.state}
               missionEnded={complete || view.ended}
               onHangUp={() => act(`/api/mission/${view.missionId}/hang-up`)}

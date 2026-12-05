@@ -31,6 +31,7 @@ import {
   type VoiceFailureReason,
   type VoiceStartOptions,
 } from './voice-controller';
+import { CallerAvatar } from './caller-avatar';
 
 // ---------------------------------------------------------------------------
 // Public prop API
@@ -58,6 +59,10 @@ export interface VoicePanelProps {
   callId: string;
   /** Display-only caller label; no hidden or secret tags are attached. */
   callerName: string;
+  /** Optional opaque encounter ID for the static caller avatar (avatars lane).
+   * Maps to a pre-generated friendly portrait; unknown IDs get the neutral
+   * fallback. Carries NO truth — every caller looks equally friendly/goofy. */
+  encounterId?: string | null;
   /** Scheduler call state string (e.g. 'ringing' | 'connected'); display only. */
   callState: string;
   /** When true the voice session is force-ended and controls are disabled. */
@@ -111,6 +116,7 @@ export function VoicePanel({
   missionId,
   callId,
   callerName,
+  encounterId,
   callState,
   missionEnded,
   onHangUp,
@@ -211,6 +217,11 @@ export function VoicePanel({
   return (
     <section aria-label="Voice panel">
       <h3>Voice call</h3>
+      <CallerAvatar
+        encounterId={encounterId}
+        callerName={callerName}
+        ringing={callState === 'ringing'}
+      />
       <p>
         Caller: <span data-testid="voice-caller-name">{callerName}</span>
       </p>

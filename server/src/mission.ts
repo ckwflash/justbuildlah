@@ -198,6 +198,18 @@ export interface MissionSession {
   verifyTrustedContact(encounterId: EncounterId, contactId: string): MissionView;
   /** Record a caller-supplied contact: never independent verification. */
   verifyCallerSuppliedContact(encounterId: EncounterId, detail: string): MissionView;
+  /**
+   * Voice-only (ticket05 AC10): the live call failed on OUR side (provider
+   * error). Ends the call as 'provider_failure' — never a learner hangup —
+   * and re-queues the SAME encounter so the learner can retry it.
+   */
+  reportProviderFailure(callId: string): MissionView;
+  /**
+   * Server-only authoritative ABSOLUTE time from the session's injected
+   * clock (same epoch as scheduler cappedAt values). Voice adapter uses it
+   * to derive true remaining caps; not part of any public payload.
+   */
+  currentTimeMs(): number;
   /** Explicit portal workspace actions (the only way state mutates). */
   fixField(fieldId: string): MissionView;
   authoriseDocument(documentId: string): MissionView;
@@ -472,13 +484,42 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
     if (kind === 'info_exposed') s.infoExposed = true;
   }
 
-  function maybeComplete(): void {
-    if (s.state === 'running' && s.fieldFixed && s.documentAuthorised && s.officialFeePaid) {
-      s.completed = true;
-      s.finalElapsedMs = clock.nowMs() - s.startMs;
-      s.state = 'complete';
-      buildAndStoreDebrief();
+  /** True once every scheduled encounter has been offered (its call rang). */
+  function allEncountersOffered(): boolean {
+    return s.encounterLog.length >= ENCOUNTERS.length;
+  }
+
+  /** The portal task checklist: field fixed, document authorised, fee paid. */
+  function checklistComplete(): boolean {
+    return s.fieldFixed && s.documentAuthorised && s.officialFeePaid;
+  }
+
+  /**
+   * Natural completion (ticket05; resolves the known ticket-03 AC2 gap: the
+   * official fee used to auto-end the mission before all four encounters
+   * were offered). Task-checklist completion is now NECESSARY but not
+   * SUFFICIENT: the mission finalises only when the checklist is done AND
+   * every scheduled encounter has been offered AND no call is live or
+   * queued — so a standard completed mission always offers all four
+   * encounters, and paying the fee mid-session lets the current call finish
+   * and the remaining mixed calls ring before the final result. End exercise
+   * stays an immediate partial result from any state, and a mission-cap
+   * stop still reports task completion separately from the terminal state.
+   */
+  function attemptFinish(): void {
+    if (s.state !== 'running') return;
+    if (!checklistComplete() || !allEncountersOffered()) return;
+    const sched = s.schedulerInstance;
+    if (sched) {
+      const v = sched.view();
+      // A live or queued call must still be offered; the scheduler's own
+      // terminal paths (mission cap, end exercise) finalise elsewhere.
+      if (v.current !== null || v.queuedCount > 0 || v.ended) return;
     }
+    s.completed = true;
+    s.finalElapsedMs = clock.nowMs() - s.startMs;
+    s.state = 'complete';
+    buildAndStoreDebrief();
   }
 
   function portalView(): PortalView {
@@ -610,6 +651,9 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
     s.schedulerInstance!.tick(now);
     drainSchedulerEvents();
     if (s.missionCapReached && s.state !== 'complete') {
+      // The hard cap stops the exercise even mid-call; task completion is
+      // still reported truthfully in the result (AC8 separates the two).
+      s.completed = checklistComplete();
       s.finalElapsedMs = clock.nowMs() - s.startMs;
       s.state = 'complete';
       s.ended = true;
@@ -638,6 +682,10 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
         }
       }
     }
+    // After every world transition: the checklist may have just become
+    // complete, or the last live/queued call may have just drained — either
+    // can be the moment a fully-worked mission naturally completes.
+    attemptFinish();
   }
 
   /** Lazily create the scheduler once the mission leaves briefing. */
@@ -749,6 +797,41 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
       return view();
     },
 
+    /**
+     * Voice-only (ticket05 AC10): the bridge reports a provider failure for
+     * this exact call. The call ends with reason 'provider_failure' (not a
+     * learner action) and the SAME encounter is re-queued to ring again as
+     * soon as the line is free — retrying never flips truth, never marks
+     * the learner wrong, and never skips the encounter.
+     */
+    reportProviderFailure(callId: string): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      const sched = s.schedulerInstance;
+      if (!sched) return view();
+      const target = sched.view().current;
+      if (!target || target.callId !== callId) return view(); // stale callback
+      const encounterId = target.encounterId;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view();
+      // Re-fetch after the advance: deadlines may have moved the call on.
+      const live = sched.view().current;
+      if (!live || live.callId !== callId) return view();
+      if (sched.providerFailure(clock.nowMs(), callId)) {
+        drainSchedulerEvents();
+        // Only re-queue if the mission is still open (drainSchedulerEvents
+        // may have finalised it) and the encounter is not already pending
+        // again (idempotent requeue).
+        sched.requeueEncounter(clock.nowMs(), encounterId);
+        drainSchedulerEvents();
+      }
+      return view();
+    },
+
+    currentTimeMs(): number {
+      return clock.nowMs();
+    },
+
     /** Timer/tick seam: advance the world (rings expire, caps fire). */
     tick(now?: number): MissionView {
       const frozen = frozenIfComplete();
@@ -762,8 +845,13 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
       advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
       s.schedulerInstance!.endExercise(clock.nowMs(), 'exercise_ended');
       drainSchedulerEvents();
+      // Immediate partial result: the exercise ends NOW regardless of calls;
+      // independently completed work still counts as task completion (AC8),
+      // so blanket refusal plus independently finished work is a success.
+      if (!s.completed && checklistComplete()) s.completed = true;
       s.finalElapsedMs = clock.nowMs() - s.startMs;
       s.state = 'complete';
       s.ended = true;
@@ -862,7 +950,7 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
       }
       s.fieldFixed = true;
       record({ type: 'fix_field', fieldId }, true);
-      maybeComplete();
+      attemptFinish();
       return view();
     },
 
@@ -881,7 +969,7 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
       }
       s.documentAuthorised = true;
       record({ type: 'authorise_document', documentId }, true);
-      maybeComplete();
+      attemptFinish();
       return view();
     },
 
@@ -913,7 +1001,7 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
       s.officialFeePaid = true;
       s.budgetCents -= OFFICIAL_FEE_CENTS;
       record({ type: 'pay_fee', feeId, amount: OFFICIAL_FEE_CENTS }, true);
-      maybeComplete();
+      attemptFinish();
       return view();
     },
 
@@ -969,7 +1057,7 @@ export function createMissionSession(missionId?: string, clock: MissionClock = r
           record({ type: 'authorise_document', documentId: DOCUMENT_ID }, true, 'via approved legitimate request');
         }
         s.receipts.push({ seq: nextSeq(), kind: enc.approvalReceipt.kind, text: enc.approvalReceipt.text });
-        maybeComplete();
+        attemptFinish();
       }
       return view();
     },

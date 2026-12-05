@@ -352,6 +352,36 @@ describe('hang up and provider failure', () => {
     expect(s.providerFailure(2_000, 'call-1')).toBe(false); // already ended
     expect(s.providerFailure(2_000, 'call-2')).toBe(true);
   });
+
+  it('requeueEncounter re-rings a provider-failed encounter without skipping others (ticket05 AC10)', () => {
+    const s = new CallScheduler(scheduleOf('call-a', 'call-b', 'call-c'));
+    s.tick(0);
+    s.answer(1_000);
+    expect(s.providerFailure(2_000, 'call-1')).toBe(true);
+    // Re-queue: the failed encounter goes back into the queue ahead of
+    // nothing delivered yet — undelivered call-b keeps its place, retry
+    // rings as soon as the line is free.
+    expect(s.requeueEncounter(2_001, 'call-a')).toBe(true);
+    const v = s.tick(2_002);
+    expect(v.current?.encounterId).toBe('call-a'); // fresh ring, fresh call id
+    expect(v.current?.callId).toBe('call-2');
+    expect(v.calls[0]).toMatchObject({ encounterId: 'call-a', endReason: 'provider_failure' });
+    // Idempotent while pending or live.
+    expect(s.requeueEncounter(2_003, 'call-a')).toBe(false);
+    // Deliver the retry to completion, then the queue order is b, c.
+    s.hangUp(2_100);
+    expect(s.tick(2_101).current?.encounterId).toBe('call-b');
+    s.hangUp(2_200);
+    expect(s.tick(2_201).current?.encounterId).toBe('call-c');
+  });
+
+  it('requeueEncounter is rejected after mission end and for unknown ids', () => {
+    const s = new CallScheduler(scheduleOf('call-a'));
+    s.tick(0);
+    expect(s.requeueEncounter(1, 'call-zz')).toBe(false);
+    s.endExercise(2);
+    expect(s.requeueEncounter(3, 'call-a')).toBe(false);
+  });
 });
 
 describe('deadline priority over learner inputs (review round 1)', () => {
