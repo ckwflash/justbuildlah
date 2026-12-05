@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Issue Feed — ckwflash/justbuildlah</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; background: #0d1117; color: #e6edf3; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px;
+           padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d; }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; }
+  #status { margin-left: auto; font-size: 12px; color: #8b949e; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3fb950; margin-right: 5px; }
+  .dot.err { background: #f85149; }
+  main { padding: 12px 16px 40px; }
+  .thread { background: #161b22; border: 1px solid #30363d; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+  .thread h2 { font-size: 14px; margin: 0; padding: 8px 12px; background: #1c2128; border-bottom: 1px solid #30363d; }
+  .thread h2 a { color: #58a6ff; text-decoration: none; }
+  .labels { float: right; }
+  .label { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; margin-left: 6px; border: 1px solid #30363d; }
+  .comment { padding: 8px 12px; border-bottom: 1px solid #21262d; }
+  .comment:last-child { border-bottom: none; }
+  .comment.new { background: #12261e; }
+  .meta { font-size: 12px; color: #8b949e; margin-bottom: 2px; }
+  .meta b { color: #e6edf3; }
+  .body { white-space: pre-wrap; word-break: break-word; }
+  .me .meta b::after { content: " (you)"; color: #3fb950; font-weight: 400; }
+  #setup { max-width: 480px; margin: 60px auto; padding: 24px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; }
+  #setup input { width: 100%; padding: 8px; margin: 10px 0; background: #0d1117; color: #e6edf3;
+                 border: 1px solid #30363d; border-radius: 6px; }
+  button { padding: 8px 14px; background: #238636; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="setup" hidden>
+  <h2>GitHub token needed</h2>
+  <p>Enter a fine-grained PAT with <b>Issues: Read</b> on <code>ckwflash/justbuildlah</code>. It is stored only in this browser's localStorage — never sent anywhere except api.github.com.</p>
+  <input id="tok" type="password" placeholder="github_pat_… or ghp_…">
+  <button onclick="save()">Save & start feed</button>
+</div>
+<header>
+  <h1>📡 Issue Feed · ckwflash/justbuildlah</h1>
+  <span id="status"><span class="dot"></span>starting…</span>
+</header>
+<main id="feed"></main>
+<script>
+const REPO = 'ckwflash/justbuildlah';
+const INTERVAL = 15000;
+const $ = s => document.querySelector(s);
+let token = localStorage.getItem('gh_token');
+let lastSeen = localStorage.getItem('last_seen') || 0;
+let seenIds = new Set(JSON.parse(localStorage.getItem('seen_ids') || '[]'));
+
+function save() {
+  token = $('#tok').value.trim();
+  if (!token) return;
+  localStorage.setItem('gh_token', token);
+  $('#setup').hidden = true;
+  poll();
+}
+
+function setStatus(ok, text) {
+  $('#status').innerHTML = `<span class="dot${ok ? '' : ' err'}"></span>${text}`;
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+async function poll() {
+  if (!token) { $('#setup').hidden = false; return; }
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/issues/comments?sort=created&direction=desc&per_page=60`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } });
+    if (r.status === 401 || r.status === 403) {
+      setStatus(false, 'bad token — reset?');
+      localStorage.removeItem('gh_token'); token = null; setTimeout(poll, 3000); return;
+    }
+    if (!r.ok) throw new Error(r.status);
+    const comments = await r.json();
+    setStatus(true, `live · refreshed ${new Date().toLocaleTimeString()} · every ${INTERVAL/1000}s`);
+
+    // group chronologically by issue
+    const byIssue = new Map();
+    for (const c of [...comments].reverse()) {
+      const num = c.issue_url.split('/').pop();
+      if (!byIssue.has(num)) byIssue.set(num, { title: num, comments: [] });
+      byIssue.get(num).comments.push(c);
+    }
+
+    // fetch titles for issues we haven't seen
+    for (const [num, t] of byIssue) {
+      if (t.title === num) {
+        try {
+          const ir = await fetch(`https://api.github.com/repos/${REPO}/issues/${num}`,
+            { headers: { Authorization: `Bearer ${token}` } });
+          if (ir.ok) { const d = await ir.json(); t.title = d.title; t.labels = d.labels; t.url = d.html_url; }
+        } catch {}
+      }
+    }
+
+    let html = '';
+    for (const [num, t] of [...byIssue].reverse()) {
+      const labels = (t.labels || []).map(l =>
+        `<span class="label" style="color:#${l.color};border-color:#${l.color}">${esc(l.name)}</span>`).join('');
+      const cs = t.comments.map(c => {
+        const isNew = c.id > lastSeen;
+        if (isNew) seenIds.add(c.id);
+        const mine = c.author_association === 'OWNER' && c.user.login === 'ckwflash';
+        return `<div class="comment${isNew ? ' new' : ''}${mine ? ' me' : ''}">
+          <div class="meta"><b>${esc(c.user.login)}</b> · ${c.created_at.slice(11,16)} ${isNew ? '· 🆕' : ''}</div>
+          <div class="body">${esc(c.body).slice(0, 600)}</div></div>`;
+      }).join('');
+      html += `<div class="thread"><h2><a href="${t.url || '#'}" target="_blank">#${num} ${esc(t.title)}</a><span class="labels">${labels}</span></h2>${cs}</div>`;
+    }
+    $('#feed').innerHTML = html || '<p style="color:#8b949e">No comments yet.</p>';
+    lastSeen = Math.max(lastSeen, ...comments.map(c => c.id), 0);
+    localStorage.setItem('last_seen', lastSeen);
+    localStorage.setItem('seen_ids', JSON.stringify([...seenIds].slice(-500)));
+  } catch (e) {
+    setStatus(false, `error: ${e.message} — retrying…`);
+  }
+  setTimeout(poll, INTERVAL);
+}
+poll();
+</script>
+</body>
+</html>
