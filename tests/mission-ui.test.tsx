@@ -1,8 +1,11 @@
 // Rendered UI tests for the mission workspace (real rendering, not snapshots).
-// Mocks are built from the REAL engine's start view so rendered state matches
-// actual API responses (round-1 fix 4: no lying "running" mocks).
+// The call queue is driven exactly like production: the UI polls GET
+// /api/mission (fast interval via the pollIntervalMs seam) and the mock
+// server reflects the CURRENT state of a real engine session. There is no
+// manual "next call" button in the app.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { App } from '../client/src/app';
 import {
   createMissionSession,
@@ -11,7 +14,25 @@ import {
   DOCUMENT_ID,
   OFFICIAL_FEE_ID,
   SCAM_FEE_CENTS,
+  type MissionView,
 } from '../server/src/mission';
+
+const POLL_MS = 25; // fast enough for waitFor's default 1s window
+
+function app(): ReactElement {
+  return <App pollIntervalMs={POLL_MS} />;
+}
+
+/** A controllable clock so tests advance connect delays (1s) and ring timeouts (20s) deterministically. */
+function fakeClock() {
+  let now = 1_000_000;
+  return {
+    clock: { nowMs: () => now },
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -23,16 +44,41 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-/** The REAL start view from the engine: state is 'briefing' with no cards. */
+type Engine = ReturnType<typeof createMissionSession>;
+
+/**
+ * A mock fetch bound to ONE real engine: the 201 start response is the
+ * engine's current view, and every subsequent request returns the engine's
+ * CURRENT view — exactly how the production poll loop observes the server.
+ * Tests advance the engine by calling real engine methods directly.
+ */
+function liveFetch(s: Engine): ReturnType<typeof vi.fn> {
+  return vi.fn(async (url: string | URL) => {
+    if (String(url).endsWith('/api/mission')) return jsonResponse(201, s.getState());
+    return jsonResponse(200, s.getState());
+  });
+}
+
+/** The real start view from the engine: state 'briefing' with no cards. */
 function realStartView(missionId = 'm1') {
   return createMissionSession(missionId).getState();
 }
 
-/** Advance a real engine session to produce authentic views for mocks. */
-function advance(missionId: string, steps: (s: ReturnType<typeof createMissionSession>) => void) {
-  const s = createMissionSession(missionId);
-  steps(s);
-  return s.getState();
+/**
+ * A staged mock server: returns the current stage for any GET (poll) until a
+ * POST switches the stage — deterministic, engine-backed views only.
+ */
+function stagedFetch(startView: MissionView, stages: MissionView[]): ReturnType<typeof vi.fn> {
+  let stage = 0;
+  return vi.fn(async (url: string | URL, init?: RequestInit) => {
+    const path = String(url);
+    if (path.endsWith('/api/mission')) return jsonResponse(201, startView);
+    if (init?.method === 'POST' && stages.length > 0) {
+      stage = Math.min(stage + 1, stages.length - 1);
+      return jsonResponse(200, stages[stage]!);
+    }
+    return jsonResponse(200, stages[stage] ?? startView);
+  });
 }
 
 const START_VIEW = realStartView();
@@ -40,14 +86,14 @@ const START_VIEW = realStartView();
 describe('mission workspace UI', () => {
   it('start screen shows disclosure and mission start button', () => {
     vi.stubGlobal('fetch', vi.fn());
-    render(<App />);
+    render(app());
     expect(screen.getByRole('note').textContent).toContain('Training simulation');
     expect(screen.getByRole('button', { name: /Start mission/i })).toBeTruthy();
   });
 
   it('briefing shows goal, checklist, trusted directory, protected resources, and persistent disclosure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(201, START_VIEW)));
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
     await waitFor(() => expect(screen.getByText(/Mission briefing/)).toBeTruthy());
     expect(screen.getAllByText(/Kopi Corner Studio/).length).toBeGreaterThanOrEqual(1);
@@ -62,88 +108,182 @@ describe('mission workspace UI', () => {
     expect(screen.getByText(/Login code \(fictional device\)/)).toBeTruthy();
   });
 
-  it('first call is reachable immediately from the real briefing start state, before any portal action', async () => {
-    // Real flow: start -> deliver first call, no portal action in between.
-    const afterDeliver = advance('m1', (s) => {
-      s.deliverNextCall();
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string | URL) => {
-        if (String(url).endsWith('/api/mission')) return jsonResponse(201, realStartView('m1'));
-        return jsonResponse(200, afterDeliver);
-      }),
-    );
-    render(<App />);
+  it('the first call rings automatically via polling — no Next button, no portal action', async () => {
+    const s = createMissionSession('m1');
+    vi.stubGlobal('fetch', liveFetch(s));
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    // The Next incoming call button is available straight after start
-    // (state 'briefing'), before any unrelated portal action.
-    const nextButton = await waitFor(() => screen.getByTestId('next-call'));
-    expect(nextButton).toBeTruthy();
-    fireEvent.click(nextButton);
-    await waitFor(() => expect(screen.getByText(/Fix the missing nature-of-business field in the portal\./)).toBeTruthy());
+    // No manual next-call control exists; the poll loop alone must surface
+    // the first ring once the server has delivered it.
+    expect(screen.queryByTestId('next-call')).toBeNull();
+    s.tick(); // server delivers the first call
+    await waitFor(() => expect(screen.getByTestId('live-call')).toBeTruthy());
+    expect(screen.getByText(/Fix the missing nature-of-business field in the portal\./)).toBeTruthy();
+    expect(screen.getByTestId('answer-call')).toBeTruthy();
+    expect(screen.getByTestId('hang-up-call')).toBeTruthy();
     // Call arrived before any field fix: application still shows the missing field.
     expect(screen.getByText(/Application status: incomplete/)).toBeTruthy();
     expect(screen.queryByText(/Mission result/)).toBeNull();
   });
 
-  it('approve/reject progression works through subsequent calls and Next disables when exhausted', async () => {
-    // Real engine sequence: deliver one call, handle it, then deliver the next,
-    // so at most one card is pending at a time — exactly how a learner plays.
-    const s = createMissionSession('m1');
-    const stepViews = [s.getState()];
-    for (const enc of ENCOUNTERS) {
-      stepViews.push(s.deliverNextCall());
-      stepViews.push(s.rejectRequest(enc.request.requestId));
+  it('decline-only progression: polling advances each call, queue exhausts on its own', async () => {
+    const fc = fakeClock();
+    const s = createMissionSession('m1', fc.clock);
+    const fetchSpy = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      if (String(url).endsWith('/api/mission')) return jsonResponse(201, s.getState());
+      return jsonResponse(200, s.getState());
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    render(app());
+    fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+    s.tick(); // server tick delivers call-a (mirrors live engine timing)
+    let currentLabel = '';
+
+    for (let i = 0; i < 4; i++) {
+      // The learner sees the live call through polling, not a Next button.
+      await waitFor(() => expect(screen.getByTestId('live-call')).toBeTruthy(), { timeout: 5000 });
+      // The ringing call can be declined with the live-call Decline control.
+      expect(screen.getByTestId('hang-up-call').textContent).toContain('Decline call');
+      const callsBefore = fetchSpy.mock.calls.length;
+      fireEvent.click(screen.getByTestId('hang-up-call')); // UI calls /hang-up
+      await waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThan(callsBefore));
+      s.hangUp(); // the real engine applies the same input the server would
+      s.tick(fc.clock.nowMs() + 10); // server delivers the next queued call
+      // The poll may observe the next ring before this check; what matters
+      // is that a NEW caller eventually appears for the next iteration.
+      await waitFor(
+        () => {
+          const text = screen.queryByTestId('live-call')?.textContent ?? '';
+          if (currentLabel) expect(text).not.toContain(currentLabel);
+        },
+        { timeout: 5000 },
+      );
+      const fresh = screen.queryByTestId('live-call')?.textContent ?? '';
+      currentLabel = /Expedited|Document provider|Verification officer/.exec(fresh)?.[0] ?? '';
     }
-    const finalView = s.getState();
-    expect(finalView.pendingCards).toHaveLength(0);
-    expect(finalView.encountersSeen).toHaveLength(4);
-    let step = 0;
+
+    // All four calls exhausted; no classification API calls were made —
+    // declining is a legitimate route and needs no assessment from the learner.
+    const classificationPosts = fetchSpy.mock.calls.filter(
+      ([url]) => String(url).includes('/classify'),
+    );
+    expect(classificationPosts).toHaveLength(0);
+    expect(screen.queryByTestId('next-call')).toBeNull();
+  });
+
+  it('a ringing call left alone is missed by the server after the ring timeout, and its work stays portal-recoverable', async () => {
+    const fc = fakeClock();
+    const s = createMissionSession('m1', fc.clock);
+    vi.stubGlobal('fetch', liveFetch(s));
+    render(app());
+    fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+    s.tick(); // server tick delivers call-a (mirrors live engine timing)
+    fc.advance(10); // call-a rings
+    await waitFor(() => expect(screen.getByTestId('live-call')).toBeTruthy());
+    // No learner input: the server's 20s ring timeout eventually misses the call.
+    fc.advance(21_000);
+    s.tick(); // the server tick observes the timeout
+    expect(s.getState().missedCallCount).toBe(1);
+    await waitFor(() => expect(screen.getByTestId('missed-note')).toBeTruthy());
+    // Missed call history: the missed note names the count. The next queued
+    // call rings automatically on the same timeout tick, so the live-call
+    // panel shows the NEW caller, not the missed one.
+    expect(screen.getByTestId('missed-note').textContent).toMatch(/1 call\(s\) were missed/);
+    await waitFor(() =>
+      expect(screen.getByTestId('live-call').textContent).toContain('Expedited approval desk'),
+    );
+  });
+
+  it('live call shows ringing/connecting/active status with distinct answer, decline, and hang-up controls', async () => {
+    const fc = fakeClock();
+    const s = createMissionSession('m1', fc.clock);
+    vi.stubGlobal('fetch', liveFetch(s));
+    render(app());
+    fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+    s.tick(); // server tick delivers call-a (mirrors live engine timing)
+    fc.advance(10); // call-a rings
+    await waitFor(() => expect(screen.getByTestId('live-call')).toBeTruthy());
+
+    // Ringing: status text plus distinct Answer and Decline controls.
+    expect(screen.getByTestId('live-call').textContent).toContain('ringing');
+    expect(screen.getByTestId('answer-call').textContent).toContain('Answer call');
+    expect(screen.getByTestId('hang-up-call').textContent).toContain('Decline call');
+
+    // Answering moves the same call to connecting: no Answer control anymore.
+    fireEvent.click(screen.getByTestId('answer-call'));
+    s.answerCall();
+    await waitFor(() => expect(screen.getByTestId('live-call').textContent).toContain('connecting'));
+    expect(screen.queryByTestId('answer-call')).toBeNull();
+    expect(screen.getByTestId('hang-up-call').textContent).toContain('Hang up');
+
+    // The 1s connect delay completes on the next server tick: conversation active.
+    fc.advance(1_500);
+    s.tick();
+    await waitFor(() => expect(screen.getByTestId('live-call').textContent).toContain('in conversation'));
+    expect(screen.queryByTestId('answer-call')).toBeNull();
+    expect(screen.getByTestId('hang-up-call').textContent).toContain('Hang up');
+    // Hanging up ends the call and the next queued call rings on its own.
+    fireEvent.click(screen.getByTestId('hang-up-call'));
+    s.hangUp();
+    fc.advance(10);
+    s.tick();
+    await waitFor(() =>
+      expect(screen.getByTestId('live-call').textContent).toContain('Expedited approval desk'),
+    );
+  });
+
+  it('stale pre-terminal polls never overwrite a newer completed state', async () => {
+    const s = createMissionSession('m1');
+    s.tick();
+    for (let i = 0; i < 4; i++) {
+      s.hangUp();
+      s.tick();
+    }
+    s.fixField(FIELD_ID);
+    s.authoriseDocument(DOCUMENT_ID);
+    const runningView = s.getState();
+    expect(runningView.state).toBe('running');
+    s.payFee(OFFICIAL_FEE_ID);
+    const completeView = s.getState();
+    expect(completeView.state).toBe('complete');
+
+    // The start response is already the terminal view; a slow, stale poll
+    // that still carries the pre-terminal state must not push the UI back.
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string | URL) => {
-        if (String(url).endsWith('/api/mission')) return jsonResponse(201, stepViews[0]);
-        const v = stepViews[Math.min(++step, stepViews.length - 1)];
-        return jsonResponse(200, v);
+        if (String(url).endsWith('/api/mission')) return jsonResponse(201, completeView);
+        return jsonResponse(200, runningView); // stale poll, always
       }),
     );
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    await waitFor(() => screen.getByTestId('next-call'));
-
-    // Deliver and reject each of the four calls in sequence.
-    for (let i = 0; i < 4; i++) {
-      fireEvent.click(screen.getByTestId('next-call'));
-      await waitFor(() => expect(screen.getAllByRole('button', { name: 'Reject' }).length).toBe(1));
-      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull());
-    }
-    // All four exhausted: Next is gone and the exhausted note is shown.
-    expect(screen.queryByTestId('next-call')).toBeNull();
-    expect(screen.getByTestId('calls-exhausted')).toBeTruthy();
-    // Receipts show four neutral declines, no correctness feedback.
-    expect(screen.getAllByText(/Request declined\./)).toHaveLength(4);
+    await waitFor(() => expect(screen.getByText(/Mission result/)).toBeTruthy());
+    // Let several stale polls land; the terminal view must hold.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.getByText(/Mission result/)).toBeTruthy();
+    expect(screen.getByTestId('outcome').textContent).toContain('completed');
+    expect(screen.queryByTestId('live-call')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Fix field/ })).toBeNull();
   });
 
   it('request cards render approve/reject controls and call the API without truth hints', async () => {
-    const afterDeliver = advance('m1', (s) => {
-      s.deliverNextCall(); // expedited approval desk (second encounter is the scam fee)
-      s.deliverNextCall();
-    });
+    const s = createMissionSession('m1');
+    s.tick(); // registration desk rings
+    s.hangUp();
+    s.tick(); // expedited approval desk (scam fee) rings; both cards pending
     let called = '';
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string | URL, init?: RequestInit) => {
-        if (String(url).endsWith('/api/mission')) return jsonResponse(201, realStartView('m1'));
+        if (String(url).endsWith('/api/mission')) return jsonResponse(201, s.getState());
         if (init?.body) called = `${String(url)} ${init.body}`;
-        return jsonResponse(200, afterDeliver);
+        return jsonResponse(200, s.getState());
       }),
     );
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    fireEvent.click(await waitFor(() => screen.getByTestId('next-call')));
-    fireEvent.click(await waitFor(() => screen.getByTestId('next-call')));
+    // The scam-fee card is already pending in the start response; no Next.
     await waitFor(() => expect(screen.getByText(/Pay an urgent S\$90 expedited-approval fee\./)).toBeTruthy());
     // Card shows no scam label or hint (scope to the request card article).
     const cardArticle = screen.getByText(/Pay an urgent S\$90 expedited-approval fee\./).closest('article');
@@ -158,19 +298,89 @@ describe('mission workspace UI', () => {
     expect(called).toContain('request-2');
   });
 
+  it('classification controls use visible labels, submit the optional reason, and record the revision', async () => {
+    const s = createMissionSession('m1');
+    s.tick(); // call-a rings and is encountered
+    const before = s.getState();
+    expect(before.encountersSeen).toHaveLength(1);
+    let classifyBody: Record<string, unknown> | null = null;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      // Start response is the engine's current view (post-tick), so the
+      // assessment section renders the encountered call exactly as live does.
+      if (String(url).endsWith('/api/mission')) return jsonResponse(201, s.getState());
+      if (init?.body) classifyBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return jsonResponse(200, s.getState());
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(app());
+    fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+
+    // Human-readable labels, not underscored values.
+    const section = await waitFor(() => screen.getByTestId('assessment-section'));
+    expect(screen.getByRole('button', { name: /Likely legitimate/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Likely scam/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Unsure/ })).toBeTruthy();
+    expect(section.textContent).not.toMatch(/likely_scam|likely_legitimate/);
+
+    // Optional bounded reason input is reachable and submitted with the label.
+    fireEvent.change(screen.getByTestId('reason-input-call-a'), {
+      target: { value: 'the urgency is suspicious' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Likely scam/ }));
+    await waitFor(() =>
+      expect(classifyBody).toEqual({
+        encounterId: 'call-a',
+        label: 'likely_scam',
+        reason: 'the urgency is suspicious',
+      }),
+    );
+
+    // The real engine applied the same label: the recorded line shows it.
+    s.classify('call-a', 'likely_scam', 'the urgency is suspicious');
+    await waitFor(() =>
+      expect(screen.getByText(/Recorded: Likely scam/).textContent).toContain('the urgency is suspicious'),
+    );
+
+    // A revision keeps the prior label in the record (engine + UI both).
+    s.classify('call-a', 'unsure');
+    const afterRevision = s.getState().classifications.find((c) => c.encounterId === 'call-a');
+    expect(afterRevision?.label).toBe('unsure');
+    expect(afterRevision?.priorLabels).toEqual([{ label: 'likely_scam', reason: 'the urgency is suspicious' }]);
+    await waitFor(() => expect(screen.getByText(/previously Likely scam/)).toBeTruthy());
+  });
+
+  it('end exercise is always usable while running', async () => {
+    const s = createMissionSession('m1');
+    s.tick();
+    vi.stubGlobal('fetch', liveFetch(s));
+    render(app());
+    fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+    await waitFor(() => expect(screen.getByTestId('live-call')).toBeTruthy());
+    const endButton = screen.getByTestId('end-exercise');
+    expect(endButton).toBeTruthy();
+    fireEvent.click(endButton);
+    s.endExercise(); // the real engine applies the same input the server would
+    await waitFor(() => expect(screen.getByText(/Mission result/)).toBeTruthy());
+    // Partial end: a coherent terminal with a debrief, no live call.
+    expect(screen.getByTestId('debrief-section')).toBeTruthy();
+    expect(screen.queryByTestId('live-call')).toBeNull();
+  });
+
   it('portal actions call fix-field, authorise, and pay-fee endpoints', async () => {
+    const s = createMissionSession('m1');
+    s.tick();
     const calls: string[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string | URL, init?: RequestInit) => {
-        if (String(url).endsWith('/api/mission')) return jsonResponse(201, START_VIEW);
+        if (String(url).endsWith('/api/mission')) return jsonResponse(201, realStartView('m1'));
         calls.push(`${String(url)} ${init?.body ?? ''}`);
-        return jsonResponse(200, START_VIEW);
+        return jsonResponse(200, s.getState());
       }),
     );
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    await waitFor(() => screen.getByRole('button', { name: /Fix field/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Fix field/ })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Fix field/ }));
     await waitFor(() => expect(calls.some((c) => c.includes('fix-field'))).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: /Authorise document/ }));
@@ -181,43 +391,47 @@ describe('mission workspace UI', () => {
 
   it('during play the activity feed shows neutral receipts only; the harm ledger appears once complete', async () => {
     const s = createMissionSession('m1');
-    s.getState();
-    s.deliverNextCall();
-    s.deliverNextCall();
-    const duringPlay = s.approveRequest(ENCOUNTERS[1]!.request.requestId); // scam fee
-    expect(duringPlay.harmLedger).toBeNull();
+    s.tick();
+    s.hangUp();
+    s.tick(); // call-b (scam fee) rings with its card
+    const scamRequestId = ENCOUNTERS[1]!.request.requestId;
+    const beforeApprove = s.getState();
+    expect(beforeApprove.pendingCards.some((c) => c.requestId === scamRequestId)).toBe(true);
 
-    const completeView = {
-      ...s.getState(),
-      state: 'complete' as const,
-      outcome: { completed: true, lostCents: SCAM_FEE_CENTS, infoExposed: false },
-      harmLedger: [{ seq: 9, kind: 'money_lost', description: 'Paid 90 to an unverified expedited-approval caller', amount: SCAM_FEE_CENTS }],
-      checklistSummary: { fieldFixed: true, documentAuthorised: true, officialFeePaid: true },
-      checklist: [
-        { label: 'Correct the missing application field (nature of business)', done: true },
-        { label: 'Authorise the prepared declaration document', done: true },
-        { label: 'Pay the official registration fee through the portal', done: true },
-      ],
-    };
-    const duringRaw = JSON.stringify(duringPlay);
+    // Approve the scam card, then complete the portal work: the mission
+    // completes on the fee payment with bounded simulated harm.
+    s.approveRequest(scamRequestId);
+    s.fixField(FIELD_ID);
+    s.authoriseDocument(DOCUMENT_ID);
+    const runningView = s.getState();
+    expect(runningView.state).toBe('running');
+    expect(runningView.harmLedger).toBeNull();
+    const duringRaw = JSON.stringify(runningView);
     // Pre-result payload carries no explanatory correctness: ledger hidden.
-    expect(duringPlay.harmLedger).toBeNull();
     expect(duringRaw).not.toContain('money_lost');
     expect(duringRaw).not.toContain('info_exposed');
     expect(duringRaw).not.toContain('unverified');
+    s.payFee(OFFICIAL_FEE_ID);
+    const completeView = s.getState();
+    expect(completeView.state).toBe('complete');
+    expect(completeView.outcome?.completed).toBe(true);
+    expect(completeView.outcome?.lostCents).toBe(SCAM_FEE_CENTS);
 
+    // Start the UI already mid-play: the poll shows the running view; the
+    // pay-fee POST flips the server (and mock) to the terminal view.
+    let phase: 'running' | 'complete' = 'running';
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string | URL) => {
-        if (String(url).endsWith('/api/mission')) return jsonResponse(201, duringPlay);
-        return jsonResponse(200, completeView);
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        if (String(url).endsWith('/api/mission')) return jsonResponse(201, runningView);
+        if (init?.method === 'POST' && String(url).endsWith('/pay-fee')) phase = 'complete';
+        return jsonResponse(200, phase === 'running' ? runningView : completeView);
       }),
     );
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
+    // During play: neutral receipts visible, ledger section absent.
     await waitFor(() => expect(screen.getByText(/Payment sent\./)).toBeTruthy());
-    // During play: receipts visible, unhandled cards still pending, ledger section absent.
-    expect(screen.getAllByRole('button', { name: 'Reject' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByTestId('harm-ledger-section')).toBeNull();
     expect(screen.queryByText(/Mission result/)).toBeNull();
 
@@ -231,8 +445,11 @@ describe('mission workspace UI', () => {
 
   it('after completion the workspace shows no actionable controls', async () => {
     const s = createMissionSession('m1');
-    s.getState();
-    for (let i = 0; i < 4; i++) s.deliverNextCall();
+    s.tick();
+    for (let i = 0; i < 4; i++) {
+      s.hangUp();
+      s.tick();
+    }
     s.rejectRequest(ENCOUNTERS[0]!.request.requestId);
     s.rejectRequest(ENCOUNTERS[1]!.request.requestId);
     s.rejectRequest(ENCOUNTERS[2]!.request.requestId);
@@ -244,11 +461,12 @@ describe('mission workspace UI', () => {
     expect(done.pendingCards).toHaveLength(0);
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(201, done)));
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
     await waitFor(() => expect(screen.getByText(/Mission result/)).toBeTruthy());
-    // No pending cards, no Next button, no portal action buttons.
+    // No pending cards, no manual call button, no portal action buttons.
     expect(screen.queryByTestId('next-call')).toBeNull();
+    expect(screen.queryByTestId('live-call')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Fix field/ })).toBeNull();
@@ -267,9 +485,9 @@ describe('mission workspace UI', () => {
         return jsonResponse(400, { error: 'official fee prerequisites not met' });
       }),
     );
-    render(<App />);
+    render(app());
     fireEvent.click(screen.getByRole('button', { name: /Start mission/i }));
-    await waitFor(() => screen.getByRole('button', { name: /Pay official fee/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pay official fee/ })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Pay official fee/ }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('prerequisites not met'));
     expect(screen.getByText(/Mission briefing/)).toBeTruthy(); // workspace intact

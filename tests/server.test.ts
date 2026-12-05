@@ -49,6 +49,13 @@ describe('server', () => {
     expect(json.status).toBe('ok');
   });
 
+  it('reports health on /healthz', async () => {
+    const res = await fetch(`${baseUrl}/healthz`);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { status: string };
+    expect(json.status).toBe('ok');
+  });
+
   it('serves the SPA fallback for client routes', async () => {
     const res = await fetch(`${baseUrl}/some/client/route`);
     expect(res.status).toBe(200);

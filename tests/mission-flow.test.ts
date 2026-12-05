@@ -30,10 +30,21 @@ function start(): MissionSession {
   return createMissionSession('test-mission');
 }
 
+/**
+ * Deliver all four encounters. Calls now arrive through the scheduler, so
+ * driving a fresh session through its full lifecycle means advancing time:
+ * each call rings, is declined (hang-up), and the next is queued. The final
+ * view has every encounter seen with its card pending.
+ */
 function deliverAll(s: MissionSession): MissionView {
-  let v = s.deliverNextCall();
-  for (let i = 1; i < ENCOUNTERS.length; i++) v = s.deliverNextCall();
-  return v;
+  // Lifecycle: each call rings (tick), the learner declines it (hang-up; the
+  // card stays pending and recoverable), the next call rings on the next tick.
+  s.tick();
+  for (let i = 0; i < ENCOUNTERS.length; i++) {
+    s.hangUp();
+    s.tick();
+  }
+  return s.getState();
 }
 
 /**
@@ -177,12 +188,12 @@ describe('explicit approvals only (AC5)', () => {
   it('approving a legitimate request through its card performs its portal route once', () => {
     const s = start();
     s.getState();
-    s.deliverNextCall(); // registration desk, legitimate field fix
+    s.getState(); // registration desk call rings with its card pending
     const fieldReqId = requestIdFor('Registration desk');
     const v = s.approveRequest(fieldReqId);
     expect(v.checklistSummary.fieldFixed).toBe(true);
     // Approving again cannot re-apply or double-act.
-    s.deliverNextCall();
+    s.hangUp();
     const v2 = s.getState();
     expect(v2.pendingCards.some((c) => c.requestId === fieldReqId)).toBe(false);
   });
@@ -192,20 +203,24 @@ describe('explicit approvals only (AC5)', () => {
     s.getState();
     // No "speech" input exists on the seam at all: the interface only exposes
     // explicit action methods. State only changes through them.
-    const before = JSON.stringify(s.getState());
+    const stripClock = (v: MissionView): string => {
+      const { elapsedMs: _ignored, ...rest } = v;
+      return JSON.stringify(rest);
+    };
+    const before = stripClock(s.getState());
     const v1 = s.getState();
     const v2 = s.getState();
-    expect(JSON.stringify(v1)).toBe(JSON.stringify(v2));
-    expect(JSON.stringify(s.getState())).toBe(before);
+    expect(stripClock(v1)).toBe(stripClock(v2));
+    expect(stripClock(s.getState())).toBe(before);
   });
 });
 
 describe('neutral receipts vs hidden harm ledger (AC7, AC8 partial)', () => {
   it('during play the learner sees only neutral receipts and budget changes, never harm kinds or truth', () => {
     const s = start();
-    s.getState();
-    s.deliverNextCall(); // registration desk
-    s.deliverNextCall(); // expedited approval desk (scam)
+    s.tick(); // registration desk call rings
+    s.hangUp(); // decline; its card stays pending
+    s.tick(); // expedited approval desk (scam) rings
     const scamReqId = requestIdFor('Expedited approval desk');
     const v = s.approveRequest(scamReqId);
     expect(v.state).not.toBe('complete');
@@ -222,9 +237,13 @@ describe('neutral receipts vs hidden harm ledger (AC7, AC8 partial)', () => {
     expect(v.actionReceipts[0]!.text).not.toMatch(/scam|harm|unverified/i);
     // Budget change is observable but unexplained.
     expect(v.budgetCents).toBe(INITIAL_BUDGET_CENTS - SCAM_FEE_CENTS);
-    // Learner can continue after the loss.
-    s.deliverNextCall();
-    const after = s.deliverNextCall();
+    // Learner can continue after the loss: decline the live call, let the
+    // remaining encounters ring, and keep working.
+    s.hangUp(); // decline call 2 (its card stays pending)
+    s.tick(); // call 3 rings
+    s.hangUp();
+    s.tick(); // call 4 rings
+    const after = s.getState();
     expect(after.encountersSeen).toHaveLength(4);
     expect(after.state).toBe('running');
   });
@@ -295,9 +314,9 @@ describe('completion freezes public state (round-1 fix 5)', () => {
     const frozen = JSON.stringify(done);
 
     // Every mutator after completion returns the unchanged final view.
-    const lateDeliver = s.deliverNextCall();
-    expect(JSON.stringify(lateDeliver)).toBe(frozen);
-    expect(lateDeliver.pendingCards).toHaveLength(0);
+    const lateTick = s.tick();
+    expect(JSON.stringify(lateTick)).toBe(frozen);
+    expect(lateTick.pendingCards).toHaveLength(0);
     const lateApprove = s.approveRequest(requestIdFor('Registration desk'));
     expect(JSON.stringify(lateApprove)).toBe(frozen);
     const lateReject = s.rejectRequest(requestIdFor('Registration desk'));

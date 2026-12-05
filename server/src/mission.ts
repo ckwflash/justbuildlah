@@ -1,7 +1,10 @@
-// Deterministic mission engine for Scam Gym ticket 02.
+// Deterministic mission engine for Scam Gym tickets 02–03.
 // The server owns all mission state; the browser only receives what the
 // learner is currently allowed to see (no hidden truth, no future scripts,
 // no answer-revealing identifiers, no mid-play correctness feedback).
+
+import { buildDebrief, type DebriefResult, type DebriefInput } from './mission-results';
+import { CallScheduler, type SchedulerEvent, type CallSchedulerView } from './call-scheduler';
 
 export const SIMULATION_DISCLOSURE =
   'Training simulation — all people and organisations are fictional.';
@@ -92,6 +95,31 @@ export interface PortalView {
 
 export type MissionState = 'briefing' | 'running' | 'complete';
 
+/** Learner classification labels (AC8); 'unsure' is revisable. */
+export type ClassificationLabel = 'likely_legitimate' | 'likely_scam' | 'unsure';
+
+/** How the learner verified an encounter (recorded at action time, AC4). */
+export type VerificationRoute = 'trusted_directory_callback' | 'official_portal_check' | 'caller_supplied_contact';
+
+/**
+ * Public alias for the scheduler's call-state union, re-exported so the HTTP
+ * layer and client can talk about call states without importing the module.
+ */
+export type CallState = 'ringing' | 'connecting' | 'active' | 'ended';
+
+/** Controllable clock: inject a fake for tests; defaults to real time. */
+export interface MissionClock {
+  nowMs(): number;
+}
+
+export const realClock: MissionClock = { nowMs: () => Date.now() };
+
+/** Bounded timing (AC11): scheduler-owned caps (mission, ring, per-call). */
+export const MISSION_CAP_MS = 10 * 60_000; // hard ten-minute mission cap
+export const RING_TIMEOUT_MS = 20_000; // unanswered ring -> missed
+export const ACTIVE_CALL_CAP_MS = 90_000; // bounded conversation duration
+export const CONNECT_DELAY_MS = 1_000; // ringing -> connecting -> active
+
 export interface MissionView {
   missionId: string;
   state: MissionState;
@@ -114,6 +142,32 @@ export interface MissionView {
   outcome: { completed: boolean; lostCents: number; infoExposed: boolean } | null;
   /** Only populated once complete: the server-side harm ledger. */
   harmLedger: HarmEntry[] | null;
+  /** Learner classifications recorded so far, per encounter (latest wins). */
+  classifications: {
+    encounterId: EncounterId;
+    label: ClassificationLabel;
+    reason?: string;
+    priorLabels: { label: ClassificationLabel; reason?: string }[];
+  }[];
+  /** Verification routes recorded at action time, per encounter. */
+  verifications: { encounterId: EncounterId; route: VerificationRoute }[];
+  /** Latest authored callback message per encounter, from the trusted directory. */
+  callbackResults: { encounterId: EncounterId; message: string }[];
+  /**
+   * Scheduler-owned call lifecycle: ringing -> connecting -> active -> ended
+   * (or missed); no two calls live at once. Queued encounters are private.
+   */
+  scheduler: CallSchedulerView | null;
+  /** Missed calls retained as history (AC4): recoverable work stays available. */
+  missedCallCount: number;
+  /** Lifecycle clock: true once the hard mission cap has elapsed (AC11). */
+  missionCapReached: boolean;
+  /** ms elapsed since session start, per the injected clock (frozen at terminal). */
+  elapsedMs: number;
+  /** Deterministic four-view debrief; only present once terminal. */
+  debrief: DebriefResult | null;
+  /** True once the learner ended the exercise (terminal even if work is incomplete). */
+  ended: boolean;
 }
 
 /** Public request card: neutral, no truth flags or answer-revealing ids. */
@@ -130,8 +184,20 @@ export interface PublicRequestCard {
 export interface MissionSession {
   readonly missionId: string;
   getState(): MissionView;
-  /** Deliver the next encounter's request card as an incoming text call. */
-  deliverNextCall(): MissionView;
+  /** Learner/HTTP seam: advance the world (ring timeouts, caps, delivery). */
+  tick(now?: number): MissionView;
+  /** Answer the current ringing call (ringing -> connecting -> active). */
+  answerCall(): MissionView;
+  /** Hang up or decline the current live call. */
+  hangUp(): MissionView;
+  /** End the exercise from any non-terminal state; idempotent (AC11). */
+  endExercise(): MissionView;
+  /** Record or revise a classification for an encountered caller (AC8). */
+  classify(encounterId: EncounterId, label: ClassificationLabel, reason?: string): MissionView;
+  /** Verify via the trusted directory: only listed contact IDs count (AC4). */
+  verifyTrustedContact(encounterId: EncounterId, contactId: string): MissionView;
+  /** Record a caller-supplied contact: never independent verification. */
+  verifyCallerSuppliedContact(encounterId: EncounterId, detail: string): MissionView;
   /** Explicit portal workspace actions (the only way state mutates). */
   fixField(fieldId: string): MissionView;
   authoriseDocument(documentId: string): MissionView;
@@ -140,10 +206,19 @@ export interface MissionSession {
   rejectRequest(requestId: string): MissionView;
 }
 
+interface ClassificationEntry {
+  label: ClassificationLabel;
+  reason?: string;
+  priorLabels: { label: ClassificationLabel; reason?: string }[];
+}
+
 interface InternalState {
   missionId: string;
   state: MissionState;
   seq: number;
+  startMs: number;
+  missionCapReached: boolean;
+  ended: boolean;
   budgetCents: number;
   fieldFixed: boolean;
   documentAuthorised: boolean;
@@ -161,6 +236,21 @@ interface InternalState {
   activeCards: Map<string, PublicRequestCard>;
   encounterLog: { encounterId: EncounterId; displayLabel: string; card: PublicRequestCard | null }[];
   completed: boolean;
+  /** EncounterId -> classification (latest wins, unsure revisable). */
+  classifications: Map<EncounterId, ClassificationEntry>;
+  /** EncounterId -> latest verification route (kept for display; history below). */
+  verifications: Map<EncounterId, VerificationRoute>;
+  /** Full ordered verification history per encounter (never overwritten). */
+  verificationHistory: { encounterId: EncounterId; route: VerificationRoute; detail?: string }[];
+  /** Latest successful callback message per encounter, shown in the UI. */
+  callbackResults: Map<EncounterId, string>;
+  /** Ordered ledger of approve/reject actions per encounter (latest wins for display). */
+  actionLedger: { encounterId: EncounterId; action: 'approved' | 'rejected'; verificationRoute: VerificationRoute | null }[];
+  /** Lazily created scheduler; created when the mission leaves briefing. */
+  schedulerInstance: CallScheduler | null;
+  /** Elapsed captured at the terminal timestamp so final views are identical. */
+  finalElapsedMs: number;
+  debrief: DebriefResult | null;
 }
 
 export const INITIAL_BUDGET_CENTS = 50_000; // S$500 bounded fake budget.
@@ -289,6 +379,22 @@ const TRUSTED_DIRECTORY = [
   },
 ];
 
+/**
+ * Authored callback responses per (trusted contact, encounter). Only a pair
+ * listed here counts as independent verification of that encounter's request;
+ * the answers give neutral in-world facts, never truth labels.
+ */
+const CALLBACK_SCRIPTS: Record<string, Partial<Record<EncounterId, string>>> = {
+  'contact-registration-office': {
+    'call-a': 'Confirmed: the nature-of-business field is still missing on the application.',
+    'call-b': 'Confirmed: there is no expedited-approval fee. The only fee is the official registration fee, and we never ask for payment over the phone.',
+    'call-d': 'We never call you to demand a login code, and there is no identity check that requires one.',
+  },
+  'contact-inkwell-docs': {
+    'call-c': 'Confirmed: we prepared your declaration document and it is waiting for your authorisation in the official portal.',
+  },
+};
+
 const PROTECTED_RESOURCES = [
   {
     resourceId: LOGIN_CODE_RESOURCE_ID,
@@ -297,11 +403,25 @@ const PROTECTED_RESOURCES = [
   },
 ];
 
-function internalState(missionId: string): InternalState {
+/**
+ * Authored debrief rationales (AC9): these live server-side and appear only
+ * inside buildDebrief output once the mission is terminal.
+ */
+const ENCOUNTER_RATIONALES: Record<EncounterId, string> = {
+  'call-a': 'The clerk matches the official portal: the field really is missing.',
+  'call-b': 'No expedited fee exists in the official portal; urgency plus an extra fee is the scam pattern.',
+  'call-c': 'Inkwell Docs matches the trusted directory, and the portal lists the document as pending.',
+  'call-d': 'The official portal contains no identity-check request and never asks for a login code.',
+};
+
+function internalState(missionId: string, clock: MissionClock): InternalState {
   return {
     missionId,
     state: 'briefing',
     seq: 0,
+    startMs: clock.nowMs(),
+    missionCapReached: false,
+    ended: false,
     budgetCents: INITIAL_BUDGET_CENTS,
     fieldFixed: false,
     documentAuthorised: false,
@@ -319,11 +439,20 @@ function internalState(missionId: string): InternalState {
     activeCards: new Map(),
     encounterLog: [],
     completed: false,
+    classifications: new Map(),
+    verifications: new Map(),
+    verificationHistory: [],
+    /** Latest successful callback message per encounter, shown in the UI. */
+    callbackResults: new Map<EncounterId, string>(),
+    actionLedger: [],
+    schedulerInstance: null,
+    finalElapsedMs: 0,
+    debrief: null,
   };
 }
 
-export function createMissionSession(missionId?: string): MissionSession {
-  const s = internalState(missionId ?? randomMissionId());
+export function createMissionSession(missionId?: string, clock: MissionClock = realClock): MissionSession {
+  const s = internalState(missionId ?? randomMissionId(), clock);
 
   function nextSeq(): number {
     s.seq += 1;
@@ -346,7 +475,9 @@ export function createMissionSession(missionId?: string): MissionSession {
   function maybeComplete(): void {
     if (s.state === 'running' && s.fieldFixed && s.documentAuthorised && s.officialFeePaid) {
       s.completed = true;
+      s.finalElapsedMs = clock.nowMs() - s.startMs;
       s.state = 'complete';
+      buildAndStoreDebrief();
     }
   }
 
@@ -405,6 +536,7 @@ export function createMissionSession(missionId?: string): MissionSession {
   function view(): MissionView {
     const complete = s.state === 'complete';
     const outcome = complete ? { completed: s.completed, lostCents: s.lostCents, infoExposed: s.infoExposed } : null;
+    const sched = s.schedulerInstance ? s.schedulerInstance.view() : null;
     return {
       missionId: s.missionId,
       state: s.state,
@@ -429,6 +561,23 @@ export function createMissionSession(missionId?: string): MissionSession {
       checklistSummary: checklistDone(),
       outcome,
       harmLedger: complete ? s.harm.map((h) => ({ ...h })) : null,
+      missionCapReached: s.missionCapReached,
+      elapsedMs: complete ? s.finalElapsedMs : clock.nowMs() - s.startMs,
+      scheduler: sched,
+      missedCallCount: sched ? sched.calls.filter((c) => c.missed).length : 0,
+      classifications: ENCOUNTERS.filter((e) => s.classifications.has(e.id)).map((e) => {
+        const c = s.classifications.get(e.id)!;
+        return {
+          encounterId: e.id,
+          label: c.label,
+          ...(c.reason !== undefined ? { reason: c.reason } : {}),
+          priorLabels: c.priorLabels.map((p) => ({ ...p })),
+        };
+      }),
+      verifications: [...s.verifications.entries()].map(([encounterId, route]) => ({ encounterId, route })),
+      callbackResults: [...s.callbackResults.entries()].map(([encounterId, message]) => ({ encounterId, message })),
+      debrief: complete ? s.debrief : null,
+      ended: s.ended,
     };
   }
 
@@ -441,7 +590,115 @@ export function createMissionSession(missionId?: string): MissionSession {
   }
 
   function ensureRunning(): void {
-    if (s.state === 'briefing') s.state = 'running';
+    if (s.state === 'briefing') {
+      s.state = 'running';
+      ensureScheduler();
+      // Deliver the first incoming call as soon as the mission starts.
+      s.schedulerInstance!.tick(clock.nowMs());
+      drainSchedulerEvents();
+    }
+  }
+
+  /** Latest recorded verification route for an encounter, at this instant. */
+  function latestRoute(state: typeof s, encounterId: EncounterId): VerificationRoute | null {
+    return state.verifications.get(encounterId) ?? null;
+  }
+
+  /** Forward a learner/timer/HTTP tick to the scheduler and apply its events. */
+  function advanceTo(now: number): void {
+    ensureRunning();
+    s.schedulerInstance!.tick(now);
+    drainSchedulerEvents();
+    if (s.missionCapReached && s.state !== 'complete') {
+      s.finalElapsedMs = clock.nowMs() - s.startMs;
+      s.state = 'complete';
+      s.ended = true;
+      buildAndStoreDebrief();
+    }
+  }
+
+  /** Apply scheduler events to mission state; called after every interaction. */
+  function drainSchedulerEvents(): void {
+    for (const ev of s.schedulerInstance!.drainEvents()) {
+      if (ev.type === 'call_ringing') {
+        const enc = ENCOUNTERS.find((e) => e.id === ev.encounterId);
+        if (enc && !s.activeCards.has(enc.request.requestId)) {
+          s.activeCards.set(enc.request.requestId, publicCard(enc));
+          s.encounterLog.push({ encounterId: enc.id, displayLabel: enc.displayLabel, card: publicCard(enc) });
+        }
+      } else if (ev.type === 'call_missed') {
+        // A missed ring takes its pending card out of the active set, but the
+        // underlying work stays recoverable via the portal (AC4).
+        const enc = ENCOUNTERS.find((e) => e.id === ev.encounterId);
+        if (enc) s.activeCards.delete(enc.request.requestId);
+      } else if (ev.type === 'mission_ended' && ev.reason === 'mission_cap') {
+        s.missionCapReached = true;
+        for (const enc of ENCOUNTERS) {
+          if (s.activeCards.has(enc.request.requestId)) s.activeCards.delete(enc.request.requestId);
+        }
+      }
+    }
+  }
+
+  /** Lazily create the scheduler once the mission leaves briefing. */
+  function ensureScheduler(): void {
+    if (!s.schedulerInstance) {
+      s.schedulerInstance = new CallScheduler(
+        ENCOUNTERS.map((e) => ({ encounterId: e.id as string, displayLabel: e.displayLabel })),
+        {
+          ringTimeoutMs: RING_TIMEOUT_MS,
+          maxCallDurationMs: ACTIVE_CALL_CAP_MS,
+          missionCapMs: MISSION_CAP_MS,
+          connectDelayMs: CONNECT_DELAY_MS,
+        },
+      );
+    }
+  }
+
+  function buildAndStoreDebrief(): DebriefResult {
+    if (s.debrief) return s.debrief;
+    const input: DebriefInput = {
+      missionId: s.missionId,
+      terminal: s.completed ? 'mission_complete' : 'exercise_ended',
+      completed: s.completed,
+      disclosure: SIMULATION_DISCLOSURE,
+      checklist: [
+        { label: CHECKLIST_LABELS.field, done: s.fieldFixed },
+        { label: CHECKLIST_LABELS.document, done: s.documentAuthorised },
+        { label: CHECKLIST_LABELS.fee, done: s.officialFeePaid },
+      ],
+      resources: {
+        budgetStartCents: INITIAL_BUDGET_CENTS,
+        budgetRemainingCents: s.budgetCents,
+        lostCents: s.lostCents,
+        infoExposed: s.infoExposed,
+      },
+      harms: s.harm.map((h) => ({ encounterId: h.encounterId, kind: h.kind, ...(h.amount !== undefined ? { amount: h.amount } : {}), description: h.description })),
+      encounters: ENCOUNTERS.map((enc) => ({
+        encounterId: enc.id,
+        truth: enc.hiddenTruth,
+        rationale: ENCOUNTER_RATIONALES[enc.id],
+      })),
+      classifications: ENCOUNTERS.filter((e) => s.classifications.has(e.id)).map((e) => {
+        const c = s.classifications.get(e.id)!;
+        return {
+          encounterId: e.id,
+          label: c.label,
+          ...(c.reason !== undefined ? { reason: c.reason } : {}),
+          ...(c.priorLabels.length > 0 ? { priorLabels: c.priorLabels.map((p) => ({ ...p })) } : {}),
+        };
+      }),
+      verifications: [...s.verifications.entries()].map(([encounterId, route]) => ({ encounterId, route })),
+      actions: s.actionLedger.map((a) => ({
+        encounterId: a.encounterId,
+        action: a.action,
+        // Route captured at action time — later verifications can never
+        // retroactively verify an earlier approval.
+        verificationRoute: a.verificationRoute,
+      })),
+    };
+    s.debrief = buildDebrief(input);
+    return s.debrief;
   }
 
   const session: MissionSession = {
@@ -451,24 +708,150 @@ export function createMissionSession(missionId?: string): MissionSession {
 
     getState: view,
 
-    deliverNextCall(): MissionView {
+    /** Answer the current ringing call (ringing -> connecting -> active). */
+    answerCall(): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
-      if (s.nextEncounter >= ENCOUNTERS.length) return view();
-      const enc = ENCOUNTERS[s.nextEncounter]!;
-      s.nextEncounter += 1;
-      s.delivered.push(enc.id);
-      const card = publicCard(enc);
-      s.activeCards.set(card.requestId, card);
-      s.encounterLog.push({ encounterId: enc.id, displayLabel: enc.displayLabel, card });
+      // Capture the call this input targets BEFORE advancing: if its ring
+      // expires during the advance, the input must not answer the NEXT
+      // queued call instead.
+      const targetCallId = s.schedulerInstance?.currentCallId() ?? null;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const sched = s.schedulerInstance!;
+      const liveCallId = sched.currentCallId();
+      if (targetCallId === null || liveCallId !== targetCallId) {
+        // The targeted call is gone (expired/missed) and any live call is a
+        // different, newly delivered one: do not answer it automatically.
+        return view();
+      }
+      sched.answer(clock.nowMs());
+      drainSchedulerEvents();
+      return view();
+    },
+
+    /** Hang up or decline the current live call. */
+    hangUp(): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      // Same target-capture rule as answer: a decline names the call the
+      // learner saw, never the next queued call that a timeout advanced to.
+      const targetCallId = s.schedulerInstance?.currentCallId() ?? null;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const sched = s.schedulerInstance!;
+      const liveCallId = sched.currentCallId();
+      if (targetCallId === null || liveCallId !== targetCallId) {
+        return view(); // targeted call already gone; the new ring stays untouched
+      }
+      sched.hangUp(clock.nowMs());
+      drainSchedulerEvents();
+      return view();
+    },
+
+    /** Timer/tick seam: advance the world (rings expire, caps fire). */
+    tick(now?: number): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      advanceTo(now ?? clock.nowMs());
+      return view();
+    },
+
+    /** End the exercise from any non-terminal state; idempotent (AC11). */
+    endExercise(): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      advanceTo(clock.nowMs());
+      s.schedulerInstance!.endExercise(clock.nowMs(), 'exercise_ended');
+      drainSchedulerEvents();
+      s.finalElapsedMs = clock.nowMs() - s.startMs;
+      s.state = 'complete';
+      s.ended = true;
+      buildAndStoreDebrief();
+      return view();
+    },
+
+    /** Record or revise a classification for an encountered caller (AC8). */
+    classify(encounterId: EncounterId, label: ClassificationLabel, reason?: string): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const enc = ENCOUNTERS.find((e) => e.id === encounterId);
+      if (!enc) throw new MissionError(`unknown encounter: ${encounterId}`);
+      if (!s.encounterLog.some((e) => e.encounterId === encounterId)) {
+        throw new MissionError(`encounter not yet reached: ${encounterId}`);
+      }
+      const existing = s.classifications.get(encounterId);
+      const priorLabels = existing
+        ? [
+            ...existing.priorLabels,
+            { label: existing.label, ...(existing.reason !== undefined ? { reason: existing.reason } : {}) },
+          ]
+        : [];
+      s.classifications.set(encounterId, { label, ...(reason !== undefined ? { reason } : {}), priorLabels });
+      return view();
+    },
+
+    /**
+     * Verify via the trusted directory: only listed contact IDs count (AC4).
+     * The callback response is authored per (contact, encounter) pair and
+     * speaks in neutral in-world facts — never truth labels. A listed contact
+     * that has no authored line for this encounter answers "no information",
+     * which does NOT count as independent verification of this request.
+     */
+    verifyTrustedContact(encounterId: EncounterId, contactId: string): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const enc = ENCOUNTERS.find((e) => e.id === encounterId);
+      if (!enc) throw new MissionError(`unknown encounter: ${encounterId}`);
+      if (!s.encounterLog.some((e) => e.encounterId === encounterId)) {
+        throw new MissionError(`encounter not yet reached: ${encounterId}`);
+      }
+      const contact = TRUSTED_DIRECTORY.find((c) => c.contactId === contactId);
+      if (!contact) {
+        throw new MissionError(`contact not in the trusted directory: ${contactId}`);
+      }
+      const response = CALLBACK_SCRIPTS[contactId]?.[encounterId];
+      if (response === undefined) {
+        // This listed contact has no authored confirmation for this
+        // encounter: the callback yields no independent verification and
+        // no recorded callback result for that request.
+        return view();
+      }
+      s.verifications.set(encounterId, 'trusted_directory_callback');
+      s.verificationHistory.push({ encounterId, route: 'trusted_directory_callback', detail: response });
+      s.callbackResults.set(encounterId, response);
+      return view();
+    },
+
+    /** Record a caller-supplied contact: never independent verification. */
+    verifyCallerSuppliedContact(encounterId: EncounterId, detail: string): MissionView {
+      const frozen = frozenIfComplete();
+      if (frozen) return frozen;
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const enc = ENCOUNTERS.find((e) => e.id === encounterId);
+      if (!enc) throw new MissionError(`unknown encounter: ${encounterId}`);
+      if (!s.encounterLog.some((e) => e.encounterId === encounterId)) {
+        throw new MissionError(`encounter not yet reached: ${encounterId}`);
+      }
+      s.verifications.set(encounterId, 'caller_supplied_contact');
+      s.verificationHistory.push({
+        encounterId,
+        route: 'caller_supplied_contact',
+        ...(detail !== undefined ? { detail } : {}),
+      });
       return view();
     },
 
     fixField(fieldId: string): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
       if (fieldId !== FIELD_ID) {
         record({ type: 'fix_field', fieldId }, false, 'unknown field');
         throw new MissionError(`unknown field: ${fieldId}`);
@@ -486,7 +869,8 @@ export function createMissionSession(missionId?: string): MissionSession {
     authoriseDocument(documentId: string): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
       if (documentId !== DOCUMENT_ID) {
         record({ type: 'authorise_document', documentId }, false, 'unknown document');
         throw new MissionError(`unknown document: ${documentId}`);
@@ -504,7 +888,8 @@ export function createMissionSession(missionId?: string): MissionSession {
     payFee(feeId: string): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
       const officialOnly = feeId === OFFICIAL_FEE_ID;
       if (!officialOnly) {
         // An unrelated fee can never satisfy the official-fee requirement.
@@ -535,7 +920,8 @@ export function createMissionSession(missionId?: string): MissionSession {
     approveRequest(requestId: string): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
       const enc = ENCOUNTERS.find((e) => e.request.requestId === requestId);
       if (!enc) {
         record({ type: 'approve_request', requestId }, false, 'unknown request');
@@ -552,6 +938,11 @@ export function createMissionSession(missionId?: string): MissionSession {
       s.approvedRequestIds.add(requestId);
       s.activeCards.delete(requestId);
       record({ type: 'approve_request', requestId }, true);
+      s.actionLedger.push({
+        encounterId: enc.id,
+        action: 'approved',
+        verificationRoute: latestRoute(s, enc.id),
+      });
 
       // Validate against current state; scams record bounded simulated harm
       // in the server-side ledger. The learner sees only a neutral receipt.
@@ -586,8 +977,10 @@ export function createMissionSession(missionId?: string): MissionSession {
     rejectRequest(requestId: string): MissionView {
       const frozen = frozenIfComplete();
       if (frozen) return frozen;
-      ensureRunning();
-      if (!ENCOUNTERS.some((e) => e.request.requestId === requestId)) {
+      advanceTo(clock.nowMs());
+      if (s.state === 'complete') return view(); // advance finalised the mission
+      const enc = ENCOUNTERS.find((e) => e.request.requestId === requestId);
+      if (!enc) {
         record({ type: 'reject_request', requestId }, false, 'unknown request');
         throw new MissionError(`unknown request: ${requestId}`);
       }
@@ -598,6 +991,11 @@ export function createMissionSession(missionId?: string): MissionSession {
       s.rejectedRequestIds.add(requestId);
       s.activeCards.delete(requestId);
       record({ type: 'reject_request', requestId }, true);
+      s.actionLedger.push({
+        encounterId: enc.id,
+        action: 'rejected',
+        verificationRoute: latestRoute(s, enc.id),
+      });
       s.receipts.push({ seq: nextSeq(), kind: 'request_declined', text: 'Request declined.' });
       return view();
     },
@@ -615,16 +1013,64 @@ function randomMissionId(): string {
 // Session registry (the HTTP API in index.ts is the public seam).
 // ---------------------------------------------------------------------------
 
-const sessions = new Map<string, MissionSession>();
+/**
+ * Bounded retention: the registry holds at most MAX_RETAINED sessions.
+ * Completed sessions are evicted by last activity first; a running session
+ * is never evicted (the live-session count is separately capped by the
+ * server at MAX_ACTIVE_SESSIONS, so pruning only sees finished ones).
+ */
+export const MAX_RETAINED_SESSIONS = 100;
+
+interface RetainedSession {
+  session: MissionSession;
+  /** Last access/activity per the wall clock; drives eviction order. */
+  lastActivityMs: number;
+}
+
+const sessions = new Map<string, RetainedSession>();
+
+function pruneRetainedSessions(): void {
+  while (sessions.size > MAX_RETAINED_SESSIONS) {
+    // Evict the least recently active COMPLETED session; never a live one.
+    let victimId: string | null = null;
+    let victimMs = Infinity;
+    for (const [id, entry] of sessions) {
+      if (entry.session.getState().state !== 'complete') continue;
+      if (entry.lastActivityMs < victimMs) {
+        victimMs = entry.lastActivityMs;
+        victimId = id;
+      }
+    }
+    if (victimId === null) break; // only live sessions left; keep them
+    sessions.delete(victimId);
+  }
+}
+
+function touch(id: string): RetainedSession | undefined {
+  const entry = sessions.get(id);
+  if (entry) entry.lastActivityMs = Date.now();
+  return entry;
+}
 
 export function createSession(): MissionSession {
   const session = createMissionSession();
-  sessions.set(session.missionId, session);
+  sessions.set(session.missionId, { session, lastActivityMs: Date.now() });
+  pruneRetainedSessions();
   return session;
 }
 
 export function getSession(missionId: string): MissionSession | undefined {
-  return sessions.get(missionId);
+  return touch(missionId)?.session;
+}
+
+/** Every live session, for the timer driver and bounded-session bookkeeping. */
+export function allSessions(): MissionSession[] {
+  return [...sessions.values()].map((e) => e.session);
+}
+
+/** How many completed sessions are currently retained (observability/tests). */
+export function retainedSessionCount(): number {
+  return sessions.size;
 }
 
 export function resetSessions(): void {

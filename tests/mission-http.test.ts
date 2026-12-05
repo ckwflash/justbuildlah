@@ -79,10 +79,13 @@ async function post(path: string, body?: unknown): Promise<{ status: number; vie
   return { status: res.status, view: json as View, error: (json as { error?: string })?.error };
 }
 
+/** Drive the scheduler lifecycle over HTTP: ring -> decline -> next ring. */
 async function deliverAll(missionId: string): Promise<void> {
+  await post(`/api/mission/${missionId}/tick`);
   for (let i = 0; i < 4; i++) {
-    const r = await post(`/api/mission/${missionId}/deliver`);
+    const r = await post(`/api/mission/${missionId}/hang-up`);
     expect(r.status).toBe(200);
+    await post(`/api/mission/${missionId}/tick`);
   }
 }
 
@@ -136,9 +139,9 @@ describe('mission HTTP API', () => {
   it('starting a second mission preserves the first mission and keeps their state isolated', async () => {
     const first = await startMission();
     // Advance the first mission.
-    const d1 = await post(`/api/mission/${first.missionId}/deliver`);
-    expect(d1.status).toBe(200);
-    expect(d1.view!.encountersSeen).toHaveLength(1);
+    await post(`/api/mission/${first.missionId}/tick`);
+    const firstView = await getView(first.missionId);
+    expect(firstView.encountersSeen).toHaveLength(1);
     await post(`/api/mission/${first.missionId}/fix-field`, { fieldId: FIELD_ID });
 
     // Starting a second learner's mission must not erase the first.
@@ -150,8 +153,9 @@ describe('mission HTTP API', () => {
     expect(firstAfter.encountersSeen).toHaveLength(1);
 
     // Changes remain isolated: work on the second does not touch the first.
-    await post(`/api/mission/${second.missionId}/deliver`);
-    await post(`/api/mission/${second.missionId}/deliver`);
+    await post(`/api/mission/${second.missionId}/tick`);
+    await post(`/api/mission/${second.missionId}/hang-up`);
+    await post(`/api/mission/${second.missionId}/tick`);
     const secondView = await getView(second.missionId);
     expect(secondView.encountersSeen).toHaveLength(2);
     expect(secondView.checklistSummary.fieldFixed).toBe(false);
@@ -279,8 +283,12 @@ describe('mission HTTP API', () => {
     const frozen = JSON.stringify(pay.view);
 
     // Every mutating endpoint after completion returns the identical view.
-    const lateDeliver = await post(`/api/mission/${v.missionId}/deliver`);
-    expect(JSON.stringify(lateDeliver.view)).toBe(frozen);
+    const lateTick = await post(`/api/mission/${v.missionId}/tick`);
+    expect(JSON.stringify(lateTick.view)).toBe(frozen);
+    const lateHangUp = await post(`/api/mission/${v.missionId}/hang-up`);
+    expect(JSON.stringify(lateHangUp.view)).toBe(frozen);
+    const lateEnd = await post(`/api/mission/${v.missionId}/end`);
+    expect(JSON.stringify(lateEnd.view)).toBe(frozen);
     const firstReqId = (pay.view!.encountersSeen[0] as unknown as { card?: { requestId?: string } })?.card?.requestId;
     if (firstReqId) {
       const lateApprove = await post(`/api/mission/${v.missionId}/approve`, { requestId: firstReqId });
