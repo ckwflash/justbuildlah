@@ -4,10 +4,10 @@ Verified on 5 December 2026 before the 15:30 SGT freeze. The owner cancelled vid
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Live game | Verified | https://scam-gym-455239538411.asia-southeast1.run.app — revision `scam-gym-00004-2bx`, runtime commit `015ae23` |
+| Live game | Verified | https://scam-gym-455239538411.asia-southeast1.run.app — revision `scam-gym-00005-7gn`, runtime commit `ec386a6` |
 | Production build and typecheck | Passed | Node 24, Vite client and bundled server |
-| Committed unit tests | Passed | 419/419 from an archive of committed source |
-| Live browser acceptance | Passed | 11/11 in 36.9s; real Gemini audio/captions, cleanup, tutorial, all four callers, debrief, keyboard and 360px |
+| Committed unit tests | Passed | 420/420 from an archive of committed source |
+| Live browser acceptance | Passed | 11/11 in 40.5s; real Gemini audio/captions, cleanup, tutorial, all four callers, debrief, keyboard and 360px |
 | Coaching without transcript | Verified | HTTP 200, authored fallback, 4 explanations, no quotes, 364ms |
 | Coaching after final voice span | Fallback verified | HTTP 200, generator deadline fallback, 4 explanations, no quotes, 5,243ms; generated wording not claimed |
 | Runtime credentials | Configured | Secret Manager reference only; live tests require no local key |
@@ -19,3 +19,5 @@ Verified on 5 December 2026 before the 15:30 SGT freeze. The owner cancelled vid
 | Demo video | Cancelled by owner | No recording work remains in this assignment |
 
 See [final verification](scam-gym-final-verification.md) for commands, limits and observed evidence. Human listening judgment and public repository administration remain with the owner.
+
+Latest pass: [copy and flowing captions](scam-gym-copy-caption-pass.md). The requested fully no-scroll layout is deferred; essential controls remain readable and reachable.

@@ -60,8 +60,10 @@ Requirements on the project: Cloud Run Admin API, Cloud Build API, and Artifact 
 
 ### Verified deployment
 
-Runtime commit `015ae23` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00004-2bx`. Eleven live Chromium tests pass, including microphone permission handling, native Gemini audio, visible captions, hang-up cleanup, the real-screen tutorial, all-four-caller mission/debrief loop, keyboard access and a 360px viewport. The app and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200. Runtime credentials are supplied through Secret Manager; no key is in the repository.
+Runtime commit `ec386a6` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00005-7gn`. Eleven live Chromium tests pass, including microphone permission handling, native Gemini audio, visible captions, hang-up cleanup, the real-screen tutorial, all-four-caller mission/debrief loop, keyboard access and a 360px viewport. The app and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200. Runtime credentials are supplied through Secret Manager; no key is in the repository.
 
 The server also implements `/healthz`, verified locally. Cloud Run's frontend intercepts that exact public path with a Google-branded 404; use `/api/health` for deployment checks. See the [reported Cloud Run path conflict](https://issuetracker.google.com/issues/554732235).
 
-The clean committed unit suite passes **419 tests**. Typecheck and production build pass; live coaching also returns an authored fallback when no transcript exists. See [final verification](docs/scam-gym-final-verification.md).
+The clean committed unit suite passes **420 tests**. Typecheck and production build pass; live coaching also returns an authored fallback when no transcript exists. See [final verification](docs/scam-gym-final-verification.md).
+
+The [final copy and caption pass](docs/scam-gym-copy-caption-pass.md) shortens UI/tutorial text, uses conversational caller prompts, and renders one flowing caption line per speech turn.

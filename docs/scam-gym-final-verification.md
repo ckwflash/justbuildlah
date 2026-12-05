@@ -1,4 +1,6 @@
-# Final game verification — 5 December 2026
+# Game verification — 5 December 2026
+
+Historical verification of revision 00004. The latest revision 00005 is documented in [the final copy and caption pass](scam-gym-copy-caption-pass.md).
 
 Live game: https://scam-gym-455239538411.asia-southeast1.run.app
 
