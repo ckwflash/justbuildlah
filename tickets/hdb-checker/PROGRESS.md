@@ -1,5 +1,7 @@
 # HDB Checker ticket progress
 
+Final owner-directed stop: verified batch submission `hdb-checker-00002-drj` remains live (implementation through `2270ef7`, owner-run verification `4b37f79`, recorded suite51/51 and browser33/33); live Phase1 and05 A/B/C integration are stopped and preserved only in local stash `dfb9e669ed6cc5f1987a1f2c598ae6d8ad1cd34c`, HDB working files are clean, real-data accuracy evaluation and owner demo recording remain undone, and live mode is future work.
+
 This log records acceptance and remaining gates. Passing synthetic tests is not a measured detection result.
 
 Standing owner policy: push the current feature branch after every milestone commit; never push to `main`. Ticket 02 must expose `GET /healthz` returning HTTP 200 for judging checks. Ticket 06's recorded demo must open with an evidence-grounded HDB report generated live from a real recorded clip, while retaining the 13:30 SGT recording deadline.
