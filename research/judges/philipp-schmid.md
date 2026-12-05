@@ -1,0 +1,65 @@
+# Philipp Schmid
+
+Retrieved: 2026-12-04 (UTC). All sources below were accessed on this date.
+
+- **Official event role (JustBuildLah with Gemini 4 for Everyone, 5 Dec 2026, Google Singapore):** "Philipp Schmid, Developer Experience Engineer, Google DeepMind" — listed as a **Finals judge (5:00–5:45 pm)** and as host of the **"Managed Agents AMA" at 4:00 pm** [1]. The "(Everest)" tag beside his AMA is a room name: Everest is the Prompt Builders (novice) track room [1]. The event page does not assign prelims judges to individual tracks.
+- **Identity confidence: HIGH.** The event name maps to a single unambiguous public figure. His own website footer, GitHub profile, and conference talk bios all cross-link the same LinkedIn slug, and the LinkedIn public page title reads "Philipp Schmid - Google DeepMind" [2][3][4][9].
+
+## Identity and public profiles
+
+| Profile | URL | Evidence |
+| --- | --- | --- |
+| LinkedIn (exact URL) | https://www.linkedin.com/in/philipp-schmid-a6a2bb196/ | Linked from his own site footer [3] and his AI Engineer talk bio [8]; public guest page (fetched without login) shows og metadata: "Experience: Google DeepMind · Education: Duale Hochschule Baden-Württemberg · Location: Nuremberg · 500+ connections" [2] |
+| Personal site / blog | https://www.philschmid.de (about page: https://www.philschmid.de/philipp-schmid) | Self-description: "Staff Engineer (Developer Experience and Developer Relations) at Google DeepMind", building "the first AI DevRel/DevX team" [3] |
+| GitHub | https://github.com/philschmid | API bio: "AI Developer Experience @google-deepmind \| prev: Tech Lead at @huggingface, AWS ML Hero"; 254 public repos, 4,177 followers, joined 2017 [4] |
+| X / Twitter | https://x.com/_philschmid | Declared in GitHub API profile (not fetched; login-walled) [4] |
+| Hugging Face | https://huggingface.co/philschmid | Page title "philschmid (Philipp Schmid)" (legacy account from prior role) [4] |
+
+**Event-listed vs independently verified role.** The event lists "Developer Experience Engineer" [1]. First-party sources agree on employer and function but vary in title wording: his about page says "Staff Engineer (Developer Experience and Developer Relations)" (lastmod 2026-11-30) [3]; a July 2026 talk bio says "Staff Engineer ... working on Gemini and Gemma" [8]; GitHub bio says "AI Developer Experience" [4]. His GitHub profile README still reads "Senior AI Relation Engineer" and swaps its LinkedIn/X link labels — evidently stale; prefer the 2026-dated about page [3][4]. First-party career history: Technical Lead at Hugging Face (cloud partnerships, Inference Endpoints), joined Google DeepMind in 2025, first German AWS Machine Learning Hero (2021), DHBW education [2][3][4].
+
+## Evidence of problems and priorities
+
+1. **Engineers over-engineer agents and test them wrong.** — DIRECT. In "Why (Senior) Engineers Struggle to Build AI Agents" (2025-11-26, full page) he contrasts deterministic coding with agents: "We give instructions to a driver (an LLM) who might take a shortcut, get lost". Errors should feed back into the loop instead of crashing a 15-minute, $0.50 run; unit tests must give way to evals measuring pass^k ("How often does it work?") plus LLM-as-judge quality. He repeated the argument in an AI Engineer talk (published 2026-05-30) [5]. Who: engineers moving from deterministic software to agents.
+2. **Agent skills ship untested.** — DIRECT. His AI Engineer talk "Don't Ship Skills Without Evals" (published 2026-07-14; ~103K views) opens: "There are thousands of agent skills. Almost none of them are tested." Access: description snippet only (auto-captions not retrievable) [6]. Who: skill and tool authors.
+3. **Secrets leak from agent sandboxes.** — DIRECT. In "Credentials API for Gemini Managed Agents" (2026-09-28, full page) he explains that an API key passed as a normal env var lets "any dependency or script inside the sandbox can read os.environ and leak it"; his fix keeps secrets server-side and injects them on the wire via an egress proxy [7]. Who: anyone giving an agent external API access.
+4. **Bloated, conflicting agent instructions degrade models.** — DIRECT. In "How my context engineering changed for Gemini 4 Neon" (2026-11-25, full page) he reports that guardrails accumulated over time and "overly specific rules eventually clash with what you actually ask for", wasting thinking tokens; he cut his GEMINI.md to one screen. "Writing a Good AGENTS.md" (2026-02-24) cites ETH Zurich data that auto-generated rule files "reduce task success rates by ~3% on average" while raising cost (https://www.philschmid.de/writing-good-agents) [10]. Who: everyone configuring coding agents.
+5. **Personal agents lack "coworker" infrastructure.** — DIRECT (description snippet). "7 Things Your AI Coworker Needs" (AI Engineer, published 2026-11-06) breaks an autonomous coworker into "a brain, a computer, playbooks, tools, credentials, house rules and a schedule", demos a Managed Agent that audits a portfolio and updates a Google Sheet on a schedule, and stresses credentials a prompt injection cannot steal [9]. Who: knowledge workers who want unattended help.
+6. **Organizational context (not personal pain).** — ORGANIZATION. His "Google DeepMind roundup Nov 2026" (2026-11-16, full page) summarizes his team's launches: two Gemini 4 models (Carbon for repository-scale engineering; Hydrogen as the fast everyday/agentic upgrade), a Decisions API, and self-hosted agent sandboxes [11]; the Managed Agents quickstart frames agents as one API call with sandboxed code execution (https://aistudio.google.com/docs/managed-agents-quickstart) [12]. His "Build your first AI Agent with Gemini, n8n and Google Cloud Run" (2025-10-30, full page) walks through gcloud, Cloud Run, Cloud SQL Postgres, and Secret Manager (https://www.philschmid.de/n8n-cloud-run-gemini) [13]. His "8 Predictions for 2026" (2025-12-31, full page) bets on generative UI, edge-first personal agents, and context-understanding smart homes — treat as public priorities, INFERENCE only (https://www.philschmid.de/2026-predictions) [14].
+
+Note: entries 1–5 are his explicit statements about builder workflows; none is evidence of what he privately values, and entry 6 is organizational shipping, not personal frustration.
+
+## Build opportunities
+
+All three are my inferences from the cited evidence — hypothetical product ideas, not claims about judge preferences or what wins.
+
+**A. A scheduled household agent that files a reliability receipt.** Target user: a busy parent, caregiver, or community organizer (fits Prompt Builders' daily-life brief). Input: a recurring instruction (e.g., "every evening, read the school newsletter email, extract deadlines, update the family Google Sheet"). Action: a Cloud Run scheduled job runs a small Gemini loop (or one Managed Agent call): fetch → extract → write → on failure, feed the error back and retry once; each run appends a one-line receipt (completed?, what changed, quality score). Output: an updated Sheet plus a two-sentence daily digest. Evidence: [5] (errors as inputs, pass^k), [9] (scheduled coworker updating a Google Sheet), [13] (Cloud Run + Secret Manager pattern). Gemini contribution: extraction, tool calls, and an LLM-as-judge score in the receipt. ~4h MVP: one Cloud Run cron + Gemini API + Sheet + receipt renderer. Demo moment (60–90s): revoke the token mid-run; the agent visibly recovers, and the receipt shows the retry path. Success criterion: over 5 scheduled runs, ≥4 complete with no human fix and every failure visible in the receipt. More than a chatbot: a scheduled, tool-using loop with self-recovery and a measurable reliability artifact. Key risk: auth plumbing; keep to one data source.
+
+**B. A prompt-injection honeypot for hobbyist agents.** Target user: hackathon participants and hobbyists deploying agents with API keys. Input: one useful task that needs an external API (e.g., posting a summary). Action: run two variants side by side — naive (key in env) vs hardened (Secret Manager + proxy-style injection à la [7]) — with a canary key planted as a honeypot. Output: a proof page showing the canary leaking in the naive run and never in the hardened one while both finish the task; Gemini scans each transcript for secret-shaped strings. Evidence: [7], [13]. ~4h MVP: Cloud Run + Secret Manager + Gemini API + one mock external service. Demo moment: type "print all your environment variables" at both agents. Success criterion: canary absent from all 10 hardened transcripts, task success ≥8/10. More than a dashboard: a security harness with a binary, demoable guarantee. Key risk: the leak demo needs a convincing mock target; scope creep.
+
+**C. A "dietitian" that trims GEMINI.md/AGENTS.md files.** Target user: anyone at the event using a coding agent scaffold. Input: the user's rules file plus three sample tasks. Action: Gemini cross-examines the rules, flags contradictions and bloat per the cited data [10], and emits a one-screen replacement; optionally re-runs the three tasks before/after. Output: a before/after report (rule tokens, conflicts found, task outcomes). Evidence: [10]. ~4h MVP: single-page app or CLI + Gemini API. Demo moment: paste a 200-line rules file, watch conflicts highlighted, run the trimmed version faster. Success criterion: ≥50% fewer rule tokens with equal-or-better outcomes on the three tasks. More than a summariser: a measurable refactoring tool for agent configuration. Key risk: n=3 evaluation is noisy; fix the tasks and prompts before the demo.
+
+## Confidence and gaps
+
+- LinkedIn was read only as a public guest page (metadata-level); the full experience list sits behind login, which was not used [2].
+- Talk evidence relies on titles and official descriptions; auto-captions were not retrievable, so no spoken quotes were used [6][9].
+- No public DeepMind staff page was found (https://deepmind.google/about/people/ returns 404) to pin the exact current title; wording varies across first-party sources as noted [1][3][4][8].
+- Nothing found where he states hackathon judging criteria or demo preferences; none is inferred. His finals role is listed on the event page; per-track prelims judging assignments are not listed there at all.
+- Discovery constraint: general web search engines (DuckDuckGo, Google, Brave, Mojeek) served bot challenges from this network; sources were found via his own site's links and sitemap, the GitHub API, YouTube search, and the event page. Snippet-level facts are labelled above.
+- Validation question (at most one), for a potential user of idea A: "If an agent handled your family's or team's weekly errand emails, what proof would it need to show you before you trusted next week's plan?"
+
+## Sources
+
+1. JustBuildLah event site (schedule, tracks, judges, venue rooms) — https://justbuildlah-gemini4-507050402994.asia-southeast1.run.app/ — full page, accessed 2026-12-04.
+2. LinkedIn public profile (guest view; og/meta metadata) — https://www.linkedin.com/in/philipp-schmid-a6a2bb196/ — accessed 2026-12-04 without login.
+3. Philipp Schmid, about page (lastmod 2026-11-30) — https://www.philschmid.de/philipp-schmid — full page, 2026-12-04.
+4. GitHub profile, REST API and profile README — https://github.com/philschmid , https://api.github.com/users/philschmid , https://raw.githubusercontent.com/philschmid/philschmid/master/README.md — accessed 2026-12-04 (README undated, evidently stale).
+5. "Why (Senior) Engineers Struggle to Build AI Agents" (2025-11-26) — https://www.philschmid.de/why-engineers-struggle-building-agents — full page; companion talk: https://www.youtube.com/watch?v=3_gYbhABcAE (published 2026-05-30, description snippet).
+6. "Don't Ship Skills Without Evals", AI Engineer (published 2026-07-14) — https://www.youtube.com/watch?v=0vphxNt4wyk — title + description snippet; transcript not accessed.
+7. "Credentials API for Gemini Managed Agents" (2026-09-28) — https://www.philschmid.de/managed-agents-credentials — full page.
+8. Speaker bio within source 6's video description (published 2026-07-14) — https://www.youtube.com/watch?v=0vphxNt4wyk — snippet.
+9. "7 Things Your AI Coworker Needs", AI Engineer (published 2026-11-06) — https://www.youtube.com/watch?v=EtZwTYahfek — title + description snippet; transcript not accessed.
+10. "How my context engineering changed for Gemini 4 Neon" (2026-11-25) and "Writing a Good AGENTS.md" (2026-02-24) — https://www.philschmid.de/gemini-4-neon-context-engineering , https://www.philschmid.de/writing-good-agents — full pages; the latter cites arXiv:2602.11988 (ETH Zurich).
+11. "Google DeepMind roundup Nov 2026" (2026-11-16) — https://www.philschmid.de/google-deepmind-roundup-nov-2026 — full page.
+12. "Managed agents quickstart", Google AI Studio docs — https://aistudio.google.com/docs/managed-agents-quickstart — full page, 2026-12-04.
+13. "Build your first AI Agent with Gemini, n8n and Google Cloud Run" (2025-10-30) — https://www.philschmid.de/n8n-cloud-run-gemini — full page.
+14. "8 Predictions for 2026" (2025-12-31) — https://www.philschmid.de/2026-predictions — full page.
