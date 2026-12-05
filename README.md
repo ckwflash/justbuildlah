@@ -2,7 +2,7 @@
 
 A browser training game: complete an everyday task while deciding which incoming calls to trust. See `docs/specs/scam-gym.md` for the full specification.
 
-**Live voice prototype:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Start a mission, choose **Answer by voice** on the registration-desk call, and allow microphone access. Gemini Live supplies audio and captions. All-four-caller voice support is being prepared for the next deployment.
+**Live voice game:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Start a mission, choose **Answer by voice** when a caller rings, and allow microphone access. Four fictional callers have distinct voices and portraits; Gemini Live supplies audio and captions.
 
 ## Stack decisions
 
@@ -58,6 +58,6 @@ Requirements on the project: Cloud Run Admin API, Cloud Build API, and Artifact 
 
 ### Verified deployment
 
-Commit `4c71af3` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00001-4gs`. The app shell, its JavaScript asset, and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200.
+Commit `ff9659d` is deployed to project `justbuildlah26sin-6694`, region `asia-southeast1`, revision `scam-gym-00003-njm`. Nine live Chromium tests pass, including microphone permission handling, native Gemini audio, visible captions, hang-up cleanup, the mission/debrief loop, keyboard access and a 360px viewport. The app and [`/api/health`](https://scam-gym-455239538411.asia-southeast1.run.app/api/health) return HTTP 200. Runtime credentials are supplied through Secret Manager; no key is in the repository.
 
 The server also implements `/healthz`, verified locally. Cloud Run's frontend intercepts that exact public path with a Google-branded 404; use `/api/health` for deployment checks. See the [reported Cloud Run path conflict](https://issuetracker.google.com/issues/554732235).
