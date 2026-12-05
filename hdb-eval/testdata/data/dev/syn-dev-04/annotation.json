@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "hdb-eval-annotation-1",
+  "clipId": "syn-dev-04",
+  "videoFile": null,
+  "videoSha256": null,
+  "provenance": {
+    "provenance": "synthetic_test",
+    "consent": "synthetic_not_real_footage",
+    "physicalSpace": {
+      "kind": "synthetic_space",
+      "label": "synthetic:flatB-living"
+    },
+    "captureNotes": "SCRIPTED SYNTHETIC FIXTURE — not real footage, excluded from measured reports"
+  },
+  "assessability": {
+    "judgement": "assessable"
+  },
+  "issues": [
+    {
+      "issueId": "syn-dev-04-i1",
+      "category": "peeling_finish",
+      "physicalIssueKey": "pi-dev-4",
+      "visibleIntervalSec": [
+        0,
+        5
+      ],
+      "description": "SYNTHETIC scripted issue 1 (peeling_finish)",
+      "evidenceImages": []
+    }
+  ],
+  "annotationSeal": "00629763ce4bd7c59fb7abf0dfb73ce5106ee2da74b0f7d21f7671cb071c4904",
+  "annotatedBy": "synthetic-script",
+  "annotatedAt": "2026-01-01T00:00:00Z",
+  "synthetic": true
+}

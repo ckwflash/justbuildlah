@@ -1,0 +1,28 @@
+# HDB Checker ticket progress
+
+This log records acceptance and remaining gates. Passing synthetic tests is not a measured detection result.
+
+| Ticket | State | Evidence and remaining work |
+| --- | --- | --- |
+| 01 | Committed `5c0907e`; partial acceptance | AC1/2/3/5 pass with feasibility limitations; five saved live Decision 1 image audits, 22 offline tests, typecheck/build. AC4 requires human confirmation of Developer API billing/credit coverage. |
+| 02 | Implementation in flight | Worker dispatch `ctx_e79fe22dc5aa`, isolated `hdb-app/`; local video/evidence path pending review. Cloud Run is blocked on GCP auth; actual demo phone verification still needed. |
+| 03 / 03b | Not accepted | Partial-result handling and grounded descriptions still need implementation/integration after 02. |
+| 04 | Not accepted | Owner review, persistence and export remain required. |
+| 05 | Scaffolding committed separately; partial, not accepted | `hdb-eval/` has 14 passing offline tests, annotation seals, a pipeline interface and saved-prediction report scaffolding. No real clips, live A/B/C pipeline integration or measured comparison exists. Review found scoring defects listed below; synthetic tests do not establish scoring correctness. Changes are isolated from ticket 02's in-flight application files. |
+| 06 | Blocked on preceding acceptance and human demo work | Do not treat harness examples as held-out results or enable category accuracy claims from them. Recording deadline is 13:30 SGT; submissions close 16:00 SGT. |
+
+## Ticket 05 remaining gates
+
+- Collect consented real clips and independently annotate physical issues before viewing predictions; meet the spec's development/holdout counts and category support floors.
+- Integrate pipeline B with the shared ticket 02 `analyseVideo`; implement pipeline A as an actual whole-video Gemini baseline rather than assuming frame analysis supplies it; integrate pipeline C after uncertainty/description workflow support.
+- Correct the reviewed scoring defects before running or citing measured comparisons: matching currently uses category/time without checking prediction physical issue identity; final holdout evaluation loads both splits for leakage checking and then scores development clips too; duplicate outcomes are omitted from `MatchResult.falsePositives`; candidate and combined queues share matching, allowing an uncertain prediction to consume a match before a candidate; clip duration is taken from assessed duration when present, distorting per-minute denominators.
+- Verify corrected scoring with targeted cases, then freeze configuration and evaluate real sealed holdout clips. Keep raw AI and owner-corrected reports separate.
+- Record actual numerators/denominators, intervals, failed/uncertain samples, latency, usage and known cost. Unknown cost stays unknown.
+
+## Ticket 06 freeze/rehearsal constraints
+
+Ticket 05 currently supplies **no measured detection numbers**. Freeze and rehearsal must state that classification is experimental until real clips, correct scoring and pipeline integration support a narrower measured claim. Deployment, actual-phone upload/playback/export, a labelled real-path backup recording and the timestamped demo recording remain separate checks; none is proved by offline harness tests.
+
+## Delegation lessons carried forward
+
+Ticket 01 review caught mislabeled negative imagery and a falsely checked billing criterion. Briefs now require visual inspection of negative inputs, public live-adapter regression coverage, and explicit partial criteria. Ticket 05 review shows that green synthetic tests also need adversarial same-time distinct-issue, duplicate and split-isolation cases before scoring can be trusted.

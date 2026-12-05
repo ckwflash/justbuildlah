@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "hdb-eval-annotation-1",
+  "clipId": "syn-dev-02",
+  "videoFile": null,
+  "videoSha256": null,
+  "provenance": {
+    "provenance": "synthetic_test",
+    "consent": "synthetic_not_real_footage",
+    "physicalSpace": {
+      "kind": "synthetic_space",
+      "label": "synthetic:flatA-bedroom"
+    },
+    "captureNotes": "SCRIPTED SYNTHETIC FIXTURE — not real footage, excluded from measured reports"
+  },
+  "assessability": {
+    "judgement": "assessable"
+  },
+  "issues": [
+    {
+      "issueId": "syn-dev-02-i1",
+      "category": "water_stain_appearance",
+      "physicalIssueKey": "pi-dev-3",
+      "visibleIntervalSec": [
+        2,
+        8
+      ],
+      "description": "SYNTHETIC scripted issue 1 (water_stain_appearance)",
+      "evidenceImages": []
+    }
+  ],
+  "annotationSeal": "cee72cb74166e0733b44e9869098e2e2f8a08ba413fdc40e2b38da1dbf24b6a3",
+  "annotatedBy": "synthetic-script",
+  "annotatedAt": "2026-01-01T00:00:00Z",
+  "synthetic": true
+}

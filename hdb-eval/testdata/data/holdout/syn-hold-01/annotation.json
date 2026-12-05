@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "hdb-eval-annotation-1",
+  "clipId": "syn-hold-01",
+  "videoFile": null,
+  "videoSha256": null,
+  "provenance": {
+    "provenance": "synthetic_test",
+    "consent": "synthetic_not_real_footage",
+    "physicalSpace": {
+      "kind": "synthetic_space",
+      "label": "synthetic:flatC-living"
+    },
+    "captureNotes": "SCRIPTED SYNTHETIC FIXTURE — not real footage, excluded from measured reports"
+  },
+  "assessability": {
+    "judgement": "assessable"
+  },
+  "issues": [
+    {
+      "issueId": "syn-hold-01-i1",
+      "category": "visible_crack",
+      "physicalIssueKey": "pi-hold-1",
+      "visibleIntervalSec": [
+        3,
+        6
+      ],
+      "description": "SYNTHETIC scripted issue 1 (visible_crack)",
+      "evidenceImages": []
+    },
+    {
+      "issueId": "syn-hold-01-i2",
+      "category": "peeling_finish",
+      "physicalIssueKey": "pi-hold-2",
+      "visibleIntervalSec": [
+        7,
+        10
+      ],
+      "description": "SYNTHETIC scripted issue 2 (peeling_finish)",
+      "evidenceImages": []
+    }
+  ],
+  "annotationSeal": "1ebed6f1c0b54dd0fe7c0113d9f884c241ee972b5f31973bcf243aa6b4612a8e",
+  "annotatedBy": "synthetic-script",
+  "annotatedAt": "2026-01-01T00:00:00Z",
+  "synthetic": true
+}

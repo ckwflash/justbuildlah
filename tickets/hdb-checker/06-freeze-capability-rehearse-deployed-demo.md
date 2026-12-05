@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
+**Evaluation dependency:** Ticket 05 currently provides scaffolding only, with no measured real-clip results and unresolved scoring review defects. See [PROGRESS.md](PROGRESS.md); do not use synthetic harness output as held-out evidence or as an accuracy claim during freeze/rehearsal.
+
 - [ ] Real model calls work on the demo phone against the deployed Cloud Run URL, and failure/recovery and exports pass on it (HDB-CHECKER-TECH-PLAN.md:154)
 - [ ] Held-out results meet the proposed gates, or the advertised scope is narrowed to match the measured failure (HDB-CHECKER-TECH-PLAN.md:154)
 - [ ] A category changed after inspecting holdout failures gets a fresh holdout before any new accuracy claim (HDB-CHECKER-TECH-PLAN.md:154)

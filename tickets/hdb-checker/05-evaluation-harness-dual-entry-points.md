@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (An uploaded video produces playable timestamped evidence) — for the frame-only evaluation; the full comparison additionally needs 03. Clip collection and annotation have no blockers and can start immediately.
 
-**Status:** ready-for-agent
+**Status:** partial scaffolding implemented in `hdb-eval/`, not accepted — real clips and A/B/C pipeline integration remain blocked; scoring review defects and the ticket 06 dependency are tracked in [PROGRESS.md](PROGRESS.md)
 
 - [ ] Clip collection and independent clip/issue annotation start immediately, with annotations recorded before model output is seen (scout refinement; HDB-CHECKER-SPEC.md:159)
 - [ ] Frame-only evaluation of Decision 1 runs through the analysis module after 02; the full whole-video/frames/combined comparison runs after 03 (HDB-CHECKER-TECH-PLAN.md:140, 144)

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "hdb-eval-annotation-1",
+  "clipId": "syn-hold-03",
+  "videoFile": null,
+  "videoSha256": null,
+  "provenance": {
+    "provenance": "synthetic_test",
+    "consent": "synthetic_not_real_footage",
+    "physicalSpace": {
+      "kind": "synthetic_space",
+      "label": "synthetic:flatE-bedroom"
+    },
+    "captureNotes": "SCRIPTED SYNTHETIC FIXTURE — not real footage, excluded from measured reports"
+  },
+  "assessability": {
+    "judgement": "poor_input",
+    "note": "synthetic poor/unclear example"
+  },
+  "issues": [],
+  "annotationSeal": "095bfa2e1097a6ae5f8c3e509aefb947cc54ca8e24f751948f55cec3bd31faa9",
+  "annotatedBy": "synthetic-script",
+  "annotatedAt": "2026-01-01T00:00:00Z",
+  "synthetic": true
+}

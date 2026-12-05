@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "hdb-eval-dataset-1",
+  "datasetName": "hdb-eval-synthetic-test-dataset",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "frozen": true,
+  "manifestSha256": "8cfe1e87023fc38cb0a2d8b2bc86a19e0203ddc0d3efb6e1adfc55edafe3ee44",
+  "clips": [
+    {
+      "clipId": "syn-dev-01",
+      "split": "dev",
+      "dir": "data/dev/syn-dev-01",
+      "annotationFile": "data/dev/syn-dev-01/annotation.json"
+    },
+    {
+      "clipId": "syn-dev-02",
+      "split": "dev",
+      "dir": "data/dev/syn-dev-02",
+      "annotationFile": "data/dev/syn-dev-02/annotation.json"
+    },
+    {
+      "clipId": "syn-dev-03",
+      "split": "dev",
+      "dir": "data/dev/syn-dev-03",
+      "annotationFile": "data/dev/syn-dev-03/annotation.json"
+    },
+    {
+      "clipId": "syn-dev-04",
+      "split": "dev",
+      "dir": "data/dev/syn-dev-04",
+      "annotationFile": "data/dev/syn-dev-04/annotation.json"
+    },
+    {
+      "clipId": "syn-hold-01",
+      "split": "holdout",
+      "dir": "data/holdout/syn-hold-01",
+      "annotationFile": "data/holdout/syn-hold-01/annotation.json"
+    },
+    {
+      "clipId": "syn-hold-02",
+      "split": "holdout",
+      "dir": "data/holdout/syn-hold-02",
+      "annotationFile": "data/holdout/syn-hold-02/annotation.json"
+    },
+    {
+      "clipId": "syn-hold-03",
+      "split": "holdout",
+      "dir": "data/holdout/syn-hold-03",
+      "annotationFile": "data/holdout/syn-hold-03/annotation.json"
+    }
+  ]
+}
