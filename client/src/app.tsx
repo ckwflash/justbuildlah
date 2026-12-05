@@ -277,7 +277,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
 
   return (
     <div className="game-ui">
-    <div className="app-shell">
+    <div className={complete ? 'app-shell' : 'app-shell mission-dashboard'}>
       <header>
         <h1>{APP_SHELL_TITLE}</h1>
         <p className="disclosure banner" role="note">
@@ -285,7 +285,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
         </p>
       </header>
       <main id="workspace">
-        <section aria-labelledby="briefing">
+        <section aria-labelledby="briefing" tabIndex={0}>
           <h2 id="briefing">Mission briefing</h2>
           <p className="goal">{view.goal}</p>
           <p>
@@ -319,7 +319,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           </ul>
         </section>
 
-        <section aria-labelledby="incoming">
+        <section aria-labelledby="incoming" tabIndex={0}>
           <h2 id="incoming">Incoming calls</h2>
           {view.pendingCards.length === 0 ? (
             <p data-testid="no-calls">No pending calls. Portal work is still available.</p>
@@ -402,6 +402,19 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
               stopRef={voiceStopRef}
             />
           ) : null}
+          {currentCall ? (
+            <aside className="call-context" data-testid="call-workspace-context" aria-label="Call workspace">
+              <strong>{identity.businessName}</strong> · {identity.applicant} · {money(view.budgetCents)}
+              <details>
+                <summary>Registration details &amp; trusted contacts</summary>
+                <p>{identity.contactEmail}</p>
+                {portal.application.fields.map(field => <p key={field.fieldId}>{field.label}: {field.status === 'missing' ? 'missing' : field.value}</p>)}
+                {portal.documents.map(document => <p key={document.documentId}>{document.label}: {document.state}</p>)}
+                {portal.fees.filter(fee => fee.official).map(fee => <p key={fee.feeId}>{fee.label}: {money(fee.amount)} — {fee.state}</p>)}
+                {portal.trustedDirectory.map(contact => <p key={contact.contactId}>{contact.name}: {contact.line}</p>)}
+              </details>
+            </aside>
+          ) : null}
           {view.missedCallCount > 0 && !complete ? (
             <p data-testid="missed-note">
               {view.missedCallCount} call(s) were missed. Portal work stays available.
@@ -410,7 +423,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
         </section>
 
         {!complete ? (
-          <section aria-labelledby="assessments" data-testid="assessment-section">
+          <section aria-labelledby="assessments" data-testid="assessment-section" tabIndex={0}>
             <h2 id="assessments">Your assessments</h2>
             <p>
               Classify each caller. Verify independently through the trusted directory.
@@ -510,7 +523,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           </section>
         ) : null}
 
-        <section aria-labelledby="portal">
+        <section aria-labelledby="portal" tabIndex={0}>
           <h2 id="portal">Official portal</h2>
           <h3>Application: {portal.application.businessName}</h3>
           <p>Application status: {portal.application.status}</p>
@@ -568,7 +581,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           ) : null}
         </section>
 
-        <section aria-labelledby="activity">
+        <section aria-labelledby="activity" tabIndex={0}>
           <h2 id="activity">Activity</h2>
           {view.actionReceipts.length === 0 ? (
             <p data-testid="no-receipts">No actions yet.</p>
