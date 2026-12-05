@@ -371,20 +371,53 @@ export function createServer(options?: ServerOptions): http.Server {
           }
 
           const frameBytes = new Map<string, Buffer>();
-          const result = await analyseVideo(
+          // Server-side cancellation: a client disconnect aborts the analysis
+          // controller, which stops SCHEDULING new provider calls; work the
+          // provider already accepted may still finish and is preserved as
+          // partial results (never discarded).
+          const abortController = new AbortController();
+          req.on("close", () => {
+            if (!res.writableEnded) abortController.abort(new Error("client disconnected"));
+          });
+          const runId = `run-${randomUUID()}`; // versioned run identifier: a retry creates a NEW run and never overwrites a completed prior run
+          let result = await analyseVideo(
             {
               videoPath: parsed.videoPath,
               originalName: parsed.originalName,
               inspectionId: sanitizeId(parsed.fields.inspectionId ?? "") || `insp-${randomUUID()}`,
               areaLabel: (parsed.fields.areaLabel ?? "").slice(0, 200) || "Unlabelled area",
+              runId,
             },
             options?.adapter ?? buildDefaultAdapter(),
             {
+              signal: abortController.signal,
+              // Embed evidence data URLs in the accepted result: the
+              // process-local /api/frame store alone is unsafe across Cloud
+              // Run instances. Omissions past the 16 MiB budget are explicit.
+              embedEvidenceDataUrls: true,
               onFrameExtracted: (frame: ExtractedFrame, bytes: Buffer) => {
                 frameBytes.set(frame.frameId, bytes);
               },
             },
           );
+
+          // Description grounding (03b): one integration point after
+          // analyseVideo, before remember/response. A catastrophic description
+          // failure must never erase classifier findings — the original
+          // findings are retained with an explicit limitation.
+          try {
+            const { describeFindings } = await import("./descriptions.js");
+            result = await describeFindings(result, frameBytes);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            result = {
+              ...result,
+              limitations: {
+                ...result.limitations,
+                descriptionNote: `Automatic description of findings failed (${message}); classification findings are preserved without model descriptions.`,
+              },
+            };
+          }
 
           // Map well-defined failure codes to precise HTTP statuses.
           if (result.status === "failed") {
@@ -407,6 +440,10 @@ export function createServer(options?: ServerOptions): http.Server {
       }
       json(res, 404, { error: "not_found" });
     } catch (err) {
+      // True finally semantics: unexpected errors inside the analysis path
+      // (including mid-analysis throws) still fall through to the upload-dir
+      // cleanup in the enclosing finally, then surface a structured 500 —
+      // never a clean-looking result and never a dangling temp dir.
       const message = err instanceof Error ? err.message : String(err);
       json(res, 500, { error: { code: "internal", message, guidance: "Retry the analysis. If it repeats, shorten the clip." } });
     }

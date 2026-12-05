@@ -34,7 +34,7 @@ import {
   CATEGORY_QUESTION_IDS,
   QUALITY_QUESTION_ID,
 } from "../../hdb-classifier/src/questions.js";
-import { runClassification } from "../../hdb-classifier/src/classify.js";
+import { runClassification, type ClassificationAudit } from "../../hdb-classifier/src/classify.js";
 import { routeImage } from "../../hdb-classifier/src/routing.js";
 import type {
   AnalysisCoverage,
@@ -49,12 +49,16 @@ import type {
   UnassessedRecord,
 } from "./types.js";
 import {
+  QUESTION_SET_VERSION,
+  SCHEMA_VERSION,
+  THRESHOLDS_VERSION,
   ANALYSIS_BUDGET_MS,
   ANALYSIS_SCHEMA_VERSION,
   FFPROBE_TIMEOUT_SECONDS,
   FRAME_EXTRACT_TIMEOUT_SECONDS,
   MAX_CONCURRENT_MODEL_CALLS,
   MAX_DURATION_SECONDS,
+  MAX_EVIDENCE_PACKAGE_BYTES,
   MAX_FRAMES,
   MAX_LONGEST_EDGE,
   MAX_MODEL_CALLS,
@@ -352,16 +356,94 @@ export async function readFrameFile(dir: string, fileName: string): Promise<Buff
 }
 
 /**
+ * Request budget hit mid-classification: partial results, never a failure.
+ */
+export class BudgetError extends Error {}
+/** Client/server cancellation: stop scheduling new provider work. */
+export class CancelledError extends Error {}
+
+/** Audit record for a call that threw or timed out — every answer unassessed. */
+function failedAudit(
+  adapter: ClassificationAdapter,
+  input: EvaluateImageInput,
+  message: string,
+): ClassificationAudit {
+  return {
+    adapter: adapter.name,
+    image: { ref: input.imageRef, sha256: input.imageSha256, bytes: 0, mimeType: input.mimeType },
+    questionSetVersion: QUESTION_SET_VERSION,
+    schemaVersion: SCHEMA_VERSION,
+    thresholdsVersion: THRESHOLDS_VERSION,
+    result: {
+      imageRef: input.imageRef,
+      imageSha256: input.imageSha256,
+      quality: { questionId: QUALITY_QUESTION_ID, status: "failed" },
+      categories: [],
+      callStatus: "failed",
+      callErrorMessage: message,
+    },
+    routing: routeImage({ questionId: QUALITY_QUESTION_ID, status: "failed" }, []),
+  };
+}
+
+/**
+ * Transient provider failure classes eligible for the ONE bounded retry.
+ * Everything else (quota exhaustion, auth, 4xx rejections, aborts) is NOT
+ * retried: quota burn on retries is how a bounded run becomes an unbounded
+ * one.
+ */
+export function isTransientCallError(message: string): boolean {
+  const m = message.toLowerCase();
+  if (isAbortErrorMessage(m)) return false;
+  if (m.includes("quota") || m.includes("429") || m.includes("resource_exhausted")) return false;
+  if (m.includes("unauthorized") || m.includes("forbidden") || m.includes("api key")) return false;
+  if (m.includes("invalid") || m.includes("blocked")) return false;
+  return m.includes("timeout") || m.includes("timed out") || m.includes("503") ||
+    m.includes("500") || m.includes("502") || m.includes("504") || m.includes("network") ||
+    m.includes("fetch failed") || m.includes("econnreset") || m.includes("econnrefused") ||
+    m.includes("socket") || m.includes("overloaded") || m.includes("unavailable") ||
+    m.includes("transient");
+}
+
+/**
+ * Abort-shaped adapter errors (the adapter itself observes the signal) are
+ * cancellations, never transient failures and never negatives.
+ */
+export function isAbortErrorMessage(message: string): boolean {
+  const m = message.toLowerCase();
+  return m.includes("abort") || m.includes("cancelled") || m.includes("canceled");
+}
+
+/**
  * THE seam: analyse one bounded video and return the full evidence package.
  * Adapter is injected so deterministic tests run without network; the default
  * runtime builds the live adapter via buildDefaultAdapter() (env-key only).
  *
  * options.onFrameExtracted lets an HTTP caller stage evidence bytes as they
  * are read (analyseVideo deletes its temp work dir before returning).
+ *
+ * Ticket-03 options (all injectable for deterministic tests):
+ * - signal: AbortSignal — stops SCHEDULING new provider calls the moment it
+ *   fires; already-accepted work may still finish and is preserved.
+ * - callTimeoutMs: finite per-call deadline — a hung/injected adapter that
+ *   never settles is raced against this and recorded as unassessed, so the
+ *   analysis ALWAYS terminates within a finite bound.
+ * - maxModelCalls: cap on total provider attempts including the one transient
+ *   retry (default MAX_MODEL_CALLS = 120 attempts, not 120 successes).
+ * - analysisBudgetMs: shared wall-clock deadline covering processing
+ *   (default ANALYSIS_BUDGET_MS = 180 s).
+ * - embedEvidenceDataUrls: attach frame images as data URLs (up to the
+ *   16 MiB evidence budget; omissions are reported, never silent).
  */
 export interface AnalyseOptions {
   workDir?: string;
   onFrameExtracted?: (frame: ExtractedFrame, bytes: Buffer) => void;
+  signal?: AbortSignal;
+  callTimeoutMs?: number;
+  maxModelCalls?: number;
+  analysisBudgetMs?: number;
+  embedEvidenceDataUrls?: boolean;
+  maxEvidencePackageBytes?: number;
 }
 
 export async function analyseVideo(
@@ -372,10 +454,22 @@ export async function analyseVideo(
   const startedAtIso = new Date().toISOString();
   const analysisId = input.analysisId ?? crypto.randomUUID();
   const runId = input.runId ?? crypto.randomUUID();
-  const deadline = Date.now() + ANALYSIS_BUDGET_MS;
+  const analysisBudgetMs = options?.analysisBudgetMs ?? ANALYSIS_BUDGET_MS;
+  const deadline = Date.now() + analysisBudgetMs;
+  const maxAttempts = options?.maxModelCalls ?? MAX_MODEL_CALLS; // attempts incl. retry
+  // FINITE runtime default: even without an injected callTimeoutMs every call
+  // is bounded — the remaining shared-deadline time caps each attempt, so a
+  // hung adapter can never outlive the analysis budget itself.
+  const callTimeoutMs = options?.callTimeoutMs ?? analysisBudgetMs;
   const ownedWorkDir = !options?.workDir;
   const workDir = options?.workDir ?? path.join(os.tmpdir(), `hdb-analysis-${analysisId}`);
   const framesDir = path.join(workDir, "frames");
+
+  // AbortSignal wiring: fires → stop scheduling new provider work. Registered
+  // lazily in classifyOne; removed in finally so the signal does not leak.
+  // Accept the signal from either the options (library callers) or the input
+  // (server/HTTP callers); the input signal is part of the public contract.
+  const signal = options?.signal ?? input.signal;
 
   // ---- Phase 1: validate + probe (pre-paid; nothing model-side yet) ----
   // File hash computed once up front (missing file → empty string): every
@@ -496,19 +590,90 @@ export async function analyseVideo(
 
   const classifyOne = async (payload: { frame: ExtractedFrame; bytes: Buffer }, index: number) => {
     if (cancelled) throw new CancelledError();
-    if (Date.now() >= deadline || modelCalls >= MAX_MODEL_CALLS) {
+    if (signal?.aborted) {
+      cancelled = true;
+      throw new CancelledError();
+    }
+    if (Date.now() >= deadline || modelCalls >= maxAttempts) {
       budgetExhausted = true;
       throw new BudgetError();
     }
-    modelCalls++;
+    modelCalls++; // counts ATTEMPTS (including the bounded retry below), not successes
     const imageInput: EvaluateImageInput = {
       imageRef: `${input.inspectionId}/${payload.frame.frameId}`,
       imageSha256: payload.frame.sha256,
       imageBase64: payload.bytes.toString("base64"),
       mimeType: payload.frame.mimeType,
     };
-    const audit = await runClassification(adapter, imageInput);
-    return { audit, frame: payload.frame };
+
+    // Finite per-call deadline: even an adapter that never settles resolves
+    // (as call_failed) within callTimeoutMs, so the analysis ALWAYS terminates.
+    // Default (when not injected) is the remaining shared-deadline time,
+    // recomputed per attempt so retries get a fresh, still-finite bound.
+    const effectiveCallTimeoutMs = () => {
+      const remaining = Math.max(1, deadline - Date.now());
+      const requested = options?.callTimeoutMs;
+      return requested && Number.isFinite(requested) && requested > 0
+        ? Math.min(requested, remaining)
+        : remaining;
+    };
+    const raceTimeout = (p: Promise<ClassificationAudit>): Promise<ClassificationAudit> => {
+      const ms = effectiveCallTimeoutMs();
+      if (!ms || ms <= 0) return p;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      return Promise.race([
+        p,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`classification call timed out after ${ms}ms`)), ms);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+    };
+
+    const onAbort = () => { cancelled = true; };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      let audit: ClassificationAudit;
+      let retryUsed = false;
+      try {
+        audit = await raceTimeout(runClassification(adapter, imageInput));
+      } catch (err) {
+        // Adapter THREW or timed out (rather than returning callStatus=failed).
+        // One transient retry only; quota/auth/4xx/aborts are never retried.
+        const msg = err instanceof Error ? err.message : String(err);
+        if (cancelled || signal?.aborted || isAbortErrorMessage(msg)) throw new CancelledError();
+        if (!isTransientCallError(msg)) {
+          return { audit: failedAudit(adapter, imageInput, msg), frame: payload.frame };
+        }
+        if (Date.now() >= deadline || modelCalls >= maxAttempts) {
+          budgetExhausted = modelCalls >= maxAttempts;
+          return { audit: failedAudit(adapter, imageInput, msg), frame: payload.frame };
+        }
+        retryUsed = true;
+        modelCalls++;
+        audit = await raceTimeout(runClassification(adapter, imageInput));
+      }
+      // Returned-failure path: some adapters (e.g. LiveDecisionAdapter) report
+      // failure via callStatus/callErrorMessage instead of throwing. Apply the
+      // SAME one-retry policy so runtime behaviour matches the throw path:
+      // quota/auth/4xx-shaped returned errors get zero retries.
+      if (audit.result.callStatus === "failed" && audit.result.callErrorMessage) {
+        const returnedMsg = audit.result.callErrorMessage;
+        if (!retryUsed && isTransientCallError(returnedMsg) && Date.now() < deadline && modelCalls < maxAttempts) {
+          retryUsed = true;
+          modelCalls++;
+          try {
+            audit = await raceTimeout(runClassification(adapter, imageInput));
+          } catch {
+            // Retry threw: keep the original returned-failure audit.
+          }
+        }
+      }
+      return { audit, frame: payload.frame };
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+    }
   };
 
   const results = await mapWithConcurrency(framePayloads, MAX_CONCURRENT_MODEL_CALLS, classifyOne);
@@ -535,6 +700,11 @@ export async function analyseVideo(
 
     const { audit } = r.value;
     const routing = audit.routing ?? routeImage(audit.result.quality, audit.result.categories ?? []);
+    // Coverage: a frame COUNTS as classified only when the call itself
+    // succeeded (no callStatus) AND the quality answer is usable. A failed
+    // or blocked call is unassessed, never classified coverage (ticket 03).
+    const callFailed = audit.result.callStatus === "failed" || audit.result.callStatus === "blocked";
+    const qualityUsable = audit.result.quality.status === "ok";
     frameAssessments.push({
       frameId: frame.frameId,
       timestampMs: frame.timestampMs,
@@ -545,13 +715,16 @@ export async function analyseVideo(
       routing,
       callError: audit.result.callErrorMessage,
     });
-    classifiedTimestampsMs.push(frame.timestampMs);
+    if (!callFailed && qualityUsable) {
+      classifiedTimestampsMs.push(frame.timestampMs);
+    }
 
-    if (routing.qualityDecision === "assessable") samplesAssessable++;
+    if (routing.qualityDecision === "assessable" && qualityUsable && !callFailed) samplesAssessable++;
     else samplesUnassessable++;
-
     // Explicitly preserve unusable answers as unassessed (never negatives).
-    if (audit.result.quality.status !== "ok") {
+    // A call that FAILED outright is already recorded as call_failed above the
+    // fold (this loop); don't double-record its unusable quality answer.
+    if (audit.result.quality.status !== "ok" && !callFailed) {
       unassessed.push({
         frameId: frame.frameId,
         timestampMs: frame.timestampMs,
@@ -567,6 +740,13 @@ export async function analyseVideo(
         timestampMs: frame.timestampMs,
         reason: "call_blocked",
         detail: audit.result.blockReason,
+      });
+    } else if (audit.result.callStatus === "failed") {
+      unassessed.push({
+        frameId: frame.frameId,
+        timestampMs: frame.timestampMs,
+        reason: "call_failed",
+        detail: audit.result.callErrorMessage,
       });
     }
     for (const route of routing.categories) {
@@ -602,11 +782,13 @@ export async function analyseVideo(
   }
 
   // ---- Phase 4: assemble result ----
+  // Failed calls are NOT classified coverage: ranges computed from frames that
+  // actually produced usable quality answers only.
   const unassessedRangesMs = computeUnassessedRanges(classifiedTimestampsMs, probe.durationSeconds);
   const coverage: AnalysisCoverage = {
     samplesPlanned: Math.min(MAX_FRAMES, Math.ceil(probe.durationSeconds * SAMPLE_FPS)),
     samplesExtracted: frames.length,
-    samplesClassified: frameAssessments.length,
+    samplesClassified: classifiedTimestampsMs.length,
     samplesAssessable,
     samplesUnassessable,
     unassessedCount: unassessed.length,
@@ -615,7 +797,13 @@ export async function analyseVideo(
 
   let emptyResultReason: string | undefined;
   if (findings.length === 0) {
-    if (frameAssessments.length === 0) {
+    if (cancelled) {
+      emptyResultReason =
+        "The analysis was cancelled before completion — parts of the clip were never assessed. Re-run the analysis to complete it; this is not a defect-free result.";
+    } else if (budgetExhausted) {
+      emptyResultReason =
+        "The request budget ran out before the clip could be assessed — parts of the clip were never classified. Re-run the analysis; this is not a defect-free result.";
+    } else if (frameAssessments.length === 0) {
       emptyResultReason =
         "No frames could be classified (model calls failed or the budget ran out before any classification). The clip was NOT assessed as defect-free — retry the analysis.";
     } else if (samplesUnassessable === frameAssessments.length && frameAssessments.length > 0) {
@@ -627,12 +815,31 @@ export async function analyseVideo(
     }
   }
 
+  // ---- Phase 4b: optional embedded evidence data URLs (bounded, 16 MiB). ----
+  // Process-local /api/frame storage is unsafe across Cloud Run instances;
+  // the accepted result may carry its own evidence images. Omissions from the
+  // budget are explicit, never silent.
+  const evidenceBudget = options?.maxEvidencePackageBytes ?? MAX_EVIDENCE_PACKAGE_BYTES;
+  const evidenceOmissions: Array<{ frameId: string; timestampMs: number }> = [];
+  let evidenceBytes = 0;
+  if (options?.embedEvidenceDataUrls) {
+    for (const payload of framePayloads) {
+      if (evidenceBytes + payload.bytes.length > evidenceBudget) {
+        evidenceOmissions.push({ frameId: payload.frame.frameId, timestampMs: payload.frame.timestampMs });
+        continue;
+      }
+      payload.frame.evidenceDataUrl = `data:${payload.frame.mimeType};base64,${payload.bytes.toString("base64")}`;
+      evidenceBytes += payload.bytes.length;
+    }
+  }
+
   const limitations: AnalysisLimitations = {
     message:
       "Frame sampling covers only moments that appear in the clip at the capture resolution. Conspicuous visible surface issues are targeted; hairline cracks, fine scratches, active leakage and structural or electrical safety are NOT assessed. An empty result is not an all-clear.",
     categories: [...CATEGORY_QUESTION_IDS],
     emptyResultReason,
     unassessedRangesMs,
+    evidenceOmissions: evidenceOmissions.length > 0 ? evidenceOmissions : undefined,
   };
 
   const usage: AnalysisUsage = {
@@ -644,8 +851,14 @@ export async function analyseVideo(
     wallClockMs: Date.now() - Date.parse(startedAtIso),
   };
 
+  // failed: extraction succeeded but NO frame was ever classified and at
+  // least one call actually failed (call_failed/call_blocked). A budget/abort
+  // -only stop is partial, not failed — the run was bounded, nothing failed,
+  // and retrying the same request may complete it.
+  const anyCallFailure = unassessed.some((u) => u.reason === "call_failed" || u.reason === "call_blocked");
   const status: AnalysisResult["status"] =
-    frameAssessments.length === 0 && frames.length > 0 ? "failed"
+    classifiedTimestampsMs.length === 0 && frames.length > 0 && anyCallFailure ? "failed"
+    : cancelled ? "partial"
     : budgetExhausted || unassessed.length > 0 || extracted.length < Math.min(MAX_FRAMES, Math.ceil(probe.durationSeconds * SAMPLE_FPS))
       ? "partial"
       : "complete";
@@ -684,15 +897,19 @@ export async function analyseVideo(
     result.error = {
       code: "no_frames_classified",
       message:
-        "The clip was extracted but no frame could be classified. The analysis did not produce a result — this is not an all-clear.",
+        "The clip was extracted but no frame could be classified (model calls failed). The analysis did not produce an assessment — this is not an all-clear. Retry the analysis.",
+    };
+  } else if (status === "partial" && frameAssessments.length === 0 && frames.length > 0 && budgetExhausted) {
+    result.error = {
+      code: "budget_exhausted",
+      message:
+        "The request budget ran out before any frame could be classified. Completed extraction is preserved and the clip was NOT assessed — retry to complete the analysis.",
+      guidance: "Re-run the analysis; consider a shorter clip.",
     };
   }
   await safeRm(workDir, ownedWorkDir);
   return result;
 }
-
-class CancelledError extends Error {}
-class BudgetError extends Error {}
 
 /** Monotonically-classified timestamps → uncovered ranges (ms). */
 function computeUnassessedRanges(

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (An uploaded video produces playable timestamped evidence)
 
-**Status:** ready-for-agent
+**Status:** implemented with 16 targeted checks passing; combined recorded-flow checks and redeployment pending. See hdb-app/VERIFICATION-03.md; restoration/report integration is verified separately by ticket 04.
 
 - [ ] Quota failure, cancellation, budget exhaustion and description failure each preserve useful completed work or offer retry; partial completion returns completed evidence with explicit unassessed ranges (HDB-CHECKER-TECH-PLAN.md:130)
 - [ ] An infrastructure-disconnected request is restorable locally as retryable without redoing the accepted work (tech plan: bounded request/deadline)

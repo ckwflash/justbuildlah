@@ -231,17 +231,14 @@ test("analyseVideo: model call cap is honoured (120 max)", async () => {
 });
 
 test("analyseVideo: cleans up its temp work directory on success", async () => {
-  const before = new Set<string>();
-  const parent = mkdtempSync(path.join(os.tmpdir(), "hdb-test-"));
+  const analysisId = `cleanup-check-${crypto.randomUUID()}`;
+  const expectedDir = path.join(os.tmpdir(), `hdb-analysis-${analysisId}`);
   try {
-    const r = await analyseVideo({ videoPath: ROTATED, inspectionId: "t", areaLabel: "wall" }, okAdapter());
+    const r = await analyseVideo({ videoPath: ROTATED, inspectionId: "t", areaLabel: "wall", analysisId }, okAdapter());
     assert.ok(r.frames.length > 0);
-    // The analysis's own hdb-analysis-* temp dir is removed after the run.
-    for (const f of await readdir(os.tmpdir())) {
-      if (f.startsWith("hdb-analysis-")) before.add(f);
-    }
-    assert.equal(before.size, 0, `leftover temp dirs: ${[...before].join(", ")}`);
+    // Other parallel workers may have active analyses; check only this run.
+    assert.equal(existsSync(expectedDir), false, `leftover temp dir: ${expectedDir}`);
   } finally {
-    rmSync(parent, { recursive: true, force: true });
+    rmSync(expectedDir, { recursive: true, force: true });
   }
 });
