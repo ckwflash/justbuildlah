@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { VoicePanel } from './voice-panel';
 
 export const APP_SHELL_TITLE = 'Scam Gym';
 export const SIMULATION_DISCLOSURE =
@@ -137,6 +138,10 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
   const [busy, setBusy] = useState(false);
   const [reasonDraft, setReasonDraft] = useState<Record<string, string>>({});
   const [viewSeq, setViewSeq] = useState(0);
+  // Synchronous voice teardown handle exposed by the mounted VoicePanel.
+  // Global End exercise and the text Hang up button call this BEFORE the
+  // HTTP action so capture/playback/socket stop immediately.
+  const voiceStopRef = useRef<(() => void) | null>(null);
 
   const applyView = useCallback((next: MissionView) => {
     // A poll or action response may arrive after a newer action already
@@ -255,6 +260,12 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
   // or a call is currently live (ringing/active) waiting to be declined.
   const liveCall = view.scheduler?.current != null;
   const callsRemaining = view.scheduler ? view.scheduler.queuedCount > 0 : view.encountersSeen.length < 4;
+  // Ticket04: only the FIRST authored call is voice-enabled; the rest stay
+  // text-only for now. The current call id is the neutral scheduler.callId —
+  // passed verbatim to the voice panel, never treated as truth.
+  const currentCall = view.scheduler?.current ?? null;
+  const isFirstCall =
+    currentCall != null && view.scheduler!.calls[0]?.callId === currentCall.callId;
 
   return (
     <div className="app-shell">
@@ -359,11 +370,27 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
                 type="button"
                 data-testid="hang-up-call"
                 disabled={busy}
-                onClick={() => act(`/api/mission/${view.missionId}/hang-up`)}
+                onClick={() => {
+                  // Stop the voice controller synchronously before the HTTP
+                  // hang-up (no async effect delay on the stop path).
+                  voiceStopRef.current?.();
+                  act(`/api/mission/${view.missionId}/hang-up`);
+                }}
               >
                 {view.scheduler!.current!.state === 'ringing' ? 'Decline call' : 'Hang up'}
               </button>
             </div>
+          ) : null}
+          {isFirstCall && currentCall ? (
+            <VoicePanel
+              missionId={view.missionId}
+              callId={currentCall.callId}
+              callerName={currentCall.displayLabel}
+              callState={currentCall.state}
+              missionEnded={complete || view.ended}
+              onHangUp={() => act(`/api/mission/${view.missionId}/hang-up`)}
+              stopRef={voiceStopRef}
+            />
           ) : null}
           {view.missedCallCount > 0 && !complete ? (
             <p data-testid="missed-note">
@@ -462,7 +489,12 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
               type="button"
               data-testid="end-exercise"
               disabled={busy}
-              onClick={() => act(`/api/mission/${view.missionId}/end`)}
+              onClick={() => {
+                // Global End: synchronous voice controller cleanup BEFORE the
+                // HTTP end call.
+                voiceStopRef.current?.();
+                act(`/api/mission/${view.missionId}/end`);
+              }}
             >
               End exercise and see results
             </button>

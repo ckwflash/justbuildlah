@@ -10,6 +10,9 @@ import {
 } from './mission';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { attachVoiceBridge, type VoiceBridge } from './voice-bridge.js';
+import { FakeVoiceProvider, GeminiLiveVoiceProvider, type VoiceProvider } from './voice-provider.js';
+import { createMissionVoiceAdapter } from './mission-voice-adapter.js';
 
 /** Injectable timer seam: defaults to real timers in production. */
 export interface TimerDriver {
@@ -83,9 +86,18 @@ export interface ServerOptions {
   timerDriver?: TimerDriver;
   /** Tick cadence override for tests (default TICK_INTERVAL_MS). */
   tickIntervalMs?: number;
+  /**
+   * Injectable voice provider for deterministic HTTP+WS integration tests.
+   * Defaults to a lazy GeminiLiveVoiceProvider bound to GEMINI_API_KEY at
+   * runtime; when the key is absent the app still serves text and voice
+   * connections get a neutral configuration error (never fake success).
+   */
+  voiceProvider?: VoiceProvider;
 }
 
-export function createServer(options: ServerOptions = {}): import('node:http').Server {
+export function createServer(options: ServerOptions = {}): import('node:http').Server & {
+  voiceBridge: VoiceBridge;
+} {
   const timers = options.timerDriver ?? defaultTimerDriver();
   const tickIntervalMs = options.tickIntervalMs ?? TICK_INTERVAL_MS;
   const server = createHttpServer(async (req, res) => {
@@ -95,7 +107,7 @@ export function createServer(options: ServerOptions = {}): import('node:http').S
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
-    if (await handleMissionApi(req, res, url, timers, tickIntervalMs)) return;
+    if (await handleMissionApi(req, res, url, timers, tickIntervalMs, voiceBridge)) return;
     // Static assets, then SPA fallback to the app shell.
     const filePath = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (await serveStatic(res, filePath)) return;
@@ -103,8 +115,66 @@ export function createServer(options: ServerOptions = {}): import('node:http').S
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
   });
-  server.on('close', () => timers.stopAll());
-  return server;
+  server.on('close', () => {
+    timers.stopAll();
+    voiceBridge.close();
+  });
+  const voiceBridge = attachVoiceBridge(server, {
+    provider: options.voiceProvider ?? lazyGeminiProvider(),
+    mission: createMissionVoiceAdapter(),
+    allowedOrigins: undefined, // same-origin by default (served by this server)
+    log: (msg) => console.log(`[voice-bridge] ${msg}`),
+  });
+  // Forward WS upgrade events: the bridge validates path + origin and only
+  // then handles the upgrade itself.
+  server.on('upgrade', (req, socket, head) => voiceBridge.handleUpgrade(req, socket, head));
+  // Server shutdown must clean the provider up (server_close path). Node's
+  // http 'close' event only fires AFTER all connections end — open upgraded
+  // WS sockets would hold it open forever, so server.close() first terminates
+  // the bridge's WS clients; the http 'close' event then runs the bridge's
+  // own idempotent close (exactly one ended per session, provider cleaned).
+  const httpClose = server.close.bind(server);
+  const closeWithBridge = (callback?: (err?: Error) => void): import('node:http').Server => {
+    for (const client of voiceBridge.wss.clients) {
+      try {
+        client.terminate();
+      } catch {
+        /* socket already gone */
+      }
+    }
+    return httpClose(callback);
+  };
+  return Object.assign(server, { voiceBridge, close: closeWithBridge });}
+
+/**
+ * Live deployment: the provider is created lazily so a missing GEMINI_API_KEY
+ * never blocks the text app. A connection that arrives without a usable key
+ * gets a neutral configuration error from its provider call — never fake
+ * success. The key is read from the runtime environment only; it is never
+ * printed, logged, or written into the repo.
+ */
+function lazyGeminiProvider(): VoiceProvider {
+  const apiKey = process.env.GEMINI_API_KEY ?? '';
+  if (!apiKey) {
+    return {
+      name: 'unconfigured',
+      openCall() {
+        throw new Error('Voice is not configured on this deployment.');
+      },
+    };
+  }
+  return new GeminiLiveVoiceProvider({
+    apiKey,
+    // Authored start-of-call trigger: after setupComplete the adapter sends
+    // one clientContent turn asking the CALLER role to speak its opening
+    // line. This is an authored caller-direction turn (never learner speech,
+    // never captured as a learner caption), so the person who clicks Answer
+    // hears the caller greet them instead of silence while the provider sits
+    // waiting for input/VAD.
+    onReadyTurn:
+      'The call has just connected. Speak your opening line now as the caller: ' +
+      'greet the learner and state the reason for your call, using only your authored facts.',
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +265,7 @@ async function handleMissionApi(
   url: URL,
   timers: TimerDriver,
   tickIntervalMs: number,
+  voiceBridge: VoiceBridge,
 ): Promise<boolean> {
   const match = /^\/api\/mission(?:\/([A-Za-z0-9-]+)(?:\/([a-z-]+))?)?$/.exec(url.pathname);
   if (!match) return false;
@@ -211,7 +282,11 @@ async function handleMissionApi(
       // rings expiring and calls progressing without browser requests.
       timers.start(session.missionId, () => {
         const view = session.tick();
-        if (view.state === 'complete') timers.stop(session.missionId);
+        if (view.state === 'complete') {
+          timers.stop(session.missionId);
+          // Mission cap / natural completion: stop any live voice work now.
+          voiceBridge.closeMission(session.missionId);
+        }
       }, tickIntervalMs);
       sendJson(res, 201, session.getState());
       return true;
@@ -244,6 +319,9 @@ async function handleMissionApi(
         break;
       case 'end':
         view = session.endExercise();
+        // End exercise (AC11): close this mission's live provider call/socket
+        // immediately. Idempotent; a no-op when no voice session is attached.
+        voiceBridge.closeMission(session.missionId);
         break;
       case 'classify': {
         view = session.classify(

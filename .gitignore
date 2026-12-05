@@ -14,3 +14,8 @@ service-account*.json
 terraform.tfstate*
 *.tfvars
 !.env.example
+
+playwright-report/
+e2e-report/
+e2e-artifacts/
+test-results/
