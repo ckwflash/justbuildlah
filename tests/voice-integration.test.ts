@@ -244,7 +244,7 @@ describe('ticket04 backend integration: server + bridge + mission engine', () =>
   });
 
   it('call-b gets voice after call-a ends: every current call is voice-enabled (ticket05)', async () => {
-    const env = await startServer();
+    const env = await startServer({ nextMissionId: missionIdWhereFirstIs('call-a') });
     const { json } = await post(env.url, '/api/mission');
     const missionId = json['missionId'] as string;
     // Run call-a to completion so call-b becomes current.
