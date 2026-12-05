@@ -23,7 +23,6 @@ terraform.tfstate*
 *.tfvars
 
 # Unrelated work and docs not needed by the image build.
-hdb-classifier
 docs
 tickets
 scripts

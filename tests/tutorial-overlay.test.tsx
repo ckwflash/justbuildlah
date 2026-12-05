@@ -30,7 +30,7 @@ function makeView(overrides: Partial<MissionView> = {}): MissionView {
       application: { businessName: 'Kopi Corner Studio', fields: [], status: 'incomplete' },
       fees: [],
       documents: [],
-      trustedDirectory: [{ contactId: 'c1', name: 'HDB Ops Line', role: 'Official', line: '1800-000-000' }],
+      trustedDirectory: [{ contactId: 'c1', name: 'Service Ops Line', role: 'Official', line: '1800-000-000' }],
     },
     pendingCards: [],
     scheduler: null,
