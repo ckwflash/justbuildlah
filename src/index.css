@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* Agak-Agak design system — Peranakan / Kopitiam Heirloom Cookbook    */
+/* ------------------------------------------------------------------ */
+
+@theme {
+  --color-parchment: #faf6ee;
+  --color-card: #fffdf9;
+  --color-linen: #e6ddd0;
+  --color-ink: #241c15;
+  --color-ink-soft: #6b5b4e;
+  --color-terracotta: #b84a27;
+  --color-jade: #2e5e4e;
+  --color-turmeric: #c98a2c;
+
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  --bg-parchment: #faf6ee;
+  --bg-card: #fffdf9;
+  --border-linen: #e6ddd0;
+  --ink-primary: #241c15;
+  --ink-secondary: #6b5b4e;
+  --accent-terracotta: #b84a27;
+  --accent-jade: #2e5e4e;
+  --accent-turmeric: #c98a2c;
+}
+
+html {
+  background-color: var(--bg-parchment);
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-parchment);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+}
+
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* ------------------------------------------------------------------ */
+/* Heirloom recipe card print stylesheet                               */
+/* ------------------------------------------------------------------ */
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Hide interactive chrome on printed cards */
+  .no-print {
+    display: none !important;
+  }
+
+  /* Force clean paper background on cards */
+  .bg-card,
+  [class*="bg-card"] {
+    background: #ffffff !important;
+  }
+
+  /* Keep step blocks & ingredient rows intact across pages */
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Let long recipe flows paginate naturally */
+  a[href]::after {
+    content: "";
+  }
+}

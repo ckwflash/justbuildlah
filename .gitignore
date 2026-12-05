@@ -1,1 +1,8 @@
 .env
+node_modules/
+dist/
+dist-server/
+data/uploads/
+data/recipes/*.user.json
+*.log
+.DS_Store
