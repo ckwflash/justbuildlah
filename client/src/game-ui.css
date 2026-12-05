@@ -1,0 +1,119 @@
+/* Compatibility for GameStart and TutorialOverlay.
+ * styles.css owns the shared fonts, tokens and tactile button states.
+ * Keep these selectors narrow: never repaint ordinary mission buttons.
+ */
+.game-ui {
+  color: var(--sg-text, #2b2344);
+  font-family: var(--sg-body, system-ui, sans-serif);
+}
+
+.game-ui__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  padding-bottom: .5rem;
+}
+
+.game-ui__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 48px;
+  font-family: var(--sg-display, Fredoka, sans-serif);
+  font-size: 1.1rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.game-ui__btn--play {
+  --button-face: var(--sg-coral, #f6a184);
+  --button-base: #cf765f;
+}
+.game-ui__btn--tutorial {
+  --button-face: var(--sg-teal, #95d9c3);
+  --button-base: #64a58e;
+}
+.game-ui__controls > .game-ui__btn { min-width: 10rem; padding: 1rem 1.75rem; font-size: 1.4rem; }
+.game-ui__btn--small { padding: .65rem 1rem; font-size: 1rem; }
+.game-ui__btn-emoji { line-height: 1; }
+.game-ui__btn-face { line-height: 1.2; }
+.game-ui__status, .game-ui__error { margin: .6rem 0; font-size: .9rem; }
+.game-ui__error { color: var(--sg-danger-ink, #8c2739); font-weight: 700; }
+.game-ui__btn:focus-visible { outline: 3px solid var(--sg-focus, #1554b2); outline-offset: 5px; }
+
+/* Non-modal guide: empty overlay space passes pointer input through to the
+ * real mission; only the visible guide card accepts input. No focus trap.
+ */
+.tutorial-overlay {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding: .85rem;
+  padding-bottom: max(.85rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+  color: var(--sg-text, #2b2344);
+  font-family: var(--sg-body, system-ui, sans-serif);
+}
+
+.tutorial-overlay__card {
+  pointer-events: auto;
+  width: min(40rem, 100%);
+  max-height: 60vh;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+  border: 2px solid var(--sg-text, #2b2344);
+  border-radius: 20px;
+  background: var(--sg-surface, #fffaf0);
+  box-shadow: 0 5px 0 #d6c7b9, 0 12px 28px #2b23442b;
+  scrollbar-color: #8e7c91 #fffaf0;
+}
+
+.tutorial-overlay__step-count { margin: 0 0 .6rem; font-size: .8rem; font-weight: 700; color: #315e51; }
+.tutorial-overlay__title { margin: 0 0 .75rem; font-family: var(--sg-display, Fredoka, sans-serif); font-size: 1.65rem; font-weight: 600; line-height: 1.15; }
+.tutorial-overlay__text { margin: 0 0 1rem; font-size: .9rem; line-height: 1.65; }
+.tutorial-overlay__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; padding-bottom: .5rem; }
+.tutorial-overlay__actions > .game-ui__btn:first-child { --button-face: var(--sg-teal, #95d9c3); --button-base: #64a58e; }
+.tutorial-overlay__hint { margin: .75rem 0 0; color: #62556d; font-size: .8rem; line-height: 1.55; }
+.tutorial-overlay__replay-row { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; margin: 1rem 0 .5rem; }
+.tutorial-overlay__replay-row .tutorial-overlay__hint { margin: 0; }
+
+/* The component's no-steps fallback has no card wrapper. Keep its exit
+ * reachable rather than inheriting the overlay's pointer transparency.
+ */
+.tutorial-overlay > .tutorial-overlay__text,
+.tutorial-overlay > .tutorial-overlay__actions { pointer-events: auto; padding: 1rem; background: var(--sg-surface, #fffaf0); }
+
+/* JS adds/removes this class on the real target. An outline adds no layout
+ * shift and never recolors caption text. Focus remains independently blue.
+ */
+.tutorial-highlight {
+  outline: 4px solid #a54129;
+  outline-offset: 5px;
+  border-radius: 8px;
+  scroll-margin-block: 1.5rem 65vh;
+}
+.tutorial-highlight:focus-visible { outline: 3px solid var(--sg-focus, #1554b2); outline-offset: 8px; }
+.app-shell:has(.tutorial-overlay) { padding-bottom: calc(60vh + 2rem); }
+
+@media (max-width: 599px) {
+  .game-ui__controls > .game-ui__btn { flex: 1 1 8rem; min-width: 0; padding-inline: 1rem; }
+  .tutorial-overlay { padding-inline: .7rem; }
+  .tutorial-overlay__card { padding: 1rem; border-radius: 16px; }
+  .tutorial-overlay__title { font-size: 1.4rem; }
+  .tutorial-overlay__actions > .game-ui__btn { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-ui__btn { transition: none; }
+  .game-ui__btn:hover:not(:disabled),
+  .game-ui__btn:active:not(:disabled),
+  .game-ui__btn[aria-pressed='true'] { transform: none; }
+  .tutorial-highlight { scroll-behavior: auto; }
+}
