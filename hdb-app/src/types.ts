@@ -53,6 +53,8 @@ export const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 /** Per-extracted-frame decode budget. */
 export const FRAME_EXTRACT_TIMEOUT_SECONDS = 20;
 export const FFPROBE_TIMEOUT_SECONDS = 10;
+/** Evidence package (embedded data URLs) memory cap: 16 MiB. */
+export const MAX_EVIDENCE_PACKAGE_BYTES = 16 * 1024 * 1024;
 
 export type UploadErrorCode =
   | "no_file"
@@ -114,6 +116,15 @@ export interface ExtractedFrame {
   height: number;
   /** Rotation inherited from the source video (already applied to pixels). */
   sourceRotationDegrees: number;
+  /**
+   * Optional embedded evidence image as a `data:image/jpeg;base64,...` URL,
+   * present only when the caller asked for embedded evidence AND the
+   * 16 MiB evidence-package budget allowed it. The /api/frame endpoint stays
+   * the primary delivery path (Cloud Run instances are not durable storage);
+   * this field exists so the accepted result carries its own evidence when
+   * the client cannot rely on the process-local frame store.
+   */
+  evidenceDataUrl?: string;
 }
 
 /** Why a sample produced no routing decision (never collapses to a negative). */
@@ -152,6 +163,19 @@ export interface Finding {
   qualityDecision: string;
   /** Routing rationale from the shared routing module (audit trail). */
   rationale: string;
+  /**
+   * Optional grounded description (ticket 03b). OWNER REVIEW STATE DOES NOT
+   * LIVE HERE — pending/kept/dismissed belongs to the ticket-04 review store,
+   * and nothing in this module ever auto-keeps a finding.
+   */
+  description?: {
+    observation: string;
+    tentativeLocation: string;
+    alternativeExplanation: string;
+    nextCheck: string;
+    outcome: "supported" | "unclear" | "not-supported";
+    source: "model" | "template";
+  };
 }
 
 /** Per-frame quality + routing summary, for audit and coverage accounting. */
@@ -188,6 +212,12 @@ export interface AnalysisLimitations {
   emptyResultReason?: string;
   /** Time ranges (ms) that could not be assessed at all. */
   unassessedRangesMs?: Array<{ startMs: number; endMs: number }>;
+  /** Frames whose evidence image was NOT embedded due to the evidence cap. */
+  evidenceOmissions?: Array<{ frameId: string; timestampMs: number }>;
+  /** Per-run description-grounding limitations (ticket 03b), one string each. */
+  descriptionLimitations?: string[];
+  /** Set when description grounding failed catastrophically (03b integration). */
+  descriptionNote?: string;
 }
 
 export interface AnalysisUsage {
