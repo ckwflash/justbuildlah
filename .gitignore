@@ -1,1 +1,16 @@
 .env
+.env.*
+
+node_modules/
+
+dist/
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.json.key
+service-account*.json
+terraform.tfstate*
+*.tfvars
+!.env.example
