@@ -2,7 +2,9 @@
 
 A browser training game: complete an everyday task while deciding which incoming calls to trust. See `docs/specs/scam-gym.md` for the full specification.
 
-**Live voice game:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Choose **PLAY** for the game or **TUTORIAL** for a walkthrough of the real mission, then choose **Answer by voice** when a caller rings, and allow microphone access. Four fictional callers have distinct voices and portraits; Gemini Live supplies audio and captions. End the exercise to reveal the four-part debrief and request coaching; reload to play a new caller order.
+**Demo video:** [Watch the demo](https://drive.google.com/file/d/13KB8RoSW850Av6YhYYiYm0OXNvWjghTh/view?usp=sharing)
+
+**Live app:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app/) Choose **PLAY** for the game or **TUTORIAL** for a walkthrough of the real mission, then choose **Answer by voice** when a caller rings, and allow microphone access. Four fictional callers have distinct voices and portraits; Gemini Live supplies audio and captions. End the exercise to reveal the four-part debrief and request coaching; reload to play a new caller order.
 
 ## Stack decisions
 
