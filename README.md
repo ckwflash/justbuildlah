@@ -2,7 +2,7 @@
 
 A browser training game: complete an everyday task while deciding which incoming calls to trust. See `docs/specs/scam-gym.md` for the full specification.
 
-**Live text mission:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). TypeScript + React client served by a Node server from a single container. Voice integration is in progress.
+**Live voice prototype:** [Play Scam Gym](https://scam-gym-455239538411.asia-southeast1.run.app). Start a mission, choose **Answer by voice** on the registration-desk call, and allow microphone access. Gemini Live supplies audio and captions. All-four-caller voice support is being prepared for the next deployment.
 
 ## Stack decisions
 

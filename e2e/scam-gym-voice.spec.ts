@@ -276,6 +276,35 @@ test.describe('live voice round-trip', () => {
         w.__audioStarts = () => starts;
       });
 
+      // Spy the REAL getUserMedia grant: wrap it preserving the original and
+      // track every returned audio MediaStreamTrack so the test can assert
+      // the capture actually ENDS at teardown (stopped tracks leave the
+      // live count; a leaked capture would keep it above zero).
+      await page.addInitScript(() => {
+        const w = window as unknown as { __liveTracks?: () => number };
+        const tracks: Array<{ stopped: boolean }> = [];
+        const md = navigator.mediaDevices;
+        if (!md?.getUserMedia) return;
+        const origGetUserMedia = md.getUserMedia.bind(md);
+        Object.defineProperty(md, 'getUserMedia', {
+          configurable: true,
+          value: async (constraints?: MediaStreamConstraints) => {
+            const stream = await origGetUserMedia(constraints);
+            for (const track of stream.getAudioTracks()) {
+              const entry = { stopped: false };
+              tracks.push(entry);
+              const origStop = track.stop.bind(track);
+              track.stop = () => {
+                entry.stopped = true;
+                origStop();
+              };
+            }
+            return stream;
+          },
+        });
+        w.__liveTracks = () => tracks.filter((t) => !t.stopped).length;
+      });
+
       const tracked = observeWebSockets(page);
       await startMissionAndWaitForCall(page);
 
@@ -353,41 +382,66 @@ test.describe('live voice round-trip', () => {
 
       // Hang up. The scheduler advances to the next (text-only) call, so the
       // voice panel UNMOUNTS — the correct post-hang-up guarantees are that
-      // the portal is usable, the capture is gone, and NO new audio starts.
-      const audioStartsBefore = await page.evaluate(() => {
-        const w = window as unknown as { __audioStarts?: () => number };
-        return w.__audioStarts?.() ?? 0;
+      // the portal is usable, the capture tracks end, and NO new audio
+      // buffers are scheduled after the exact teardown point.
+      //
+      // Baseline race: streaming continues until the click actually fires,
+      // so a baseline read BEFORE the awaited click undercounts (observed
+      // 10 vs 16 live). Instead, capture the start count AT the synchronous
+      // hang-up dispatch: a window-level bubble listener records
+      // __audioStarts when the click event reaches the hang-up button — the
+      // same point the React handler runs controller.end synchronously.
+      await page.evaluate(() => {
+        const w = window as unknown as { __audioStartsAtHangup?: number; __audioStarts?: () => number };
+        window.addEventListener(
+          'click',
+          (ev) => {
+            if (!(ev.target instanceof Element)) return;
+            if (ev.target.closest('button[aria-label="Hang up call"]')) {
+              w.__audioStartsAtHangup = w.__audioStarts?.() ?? -1;
+            }
+          },
+          { once: true, capture: false },
+        );
       });
       // Use the panel's own hang-up button (aria-label 'Hang up call'): it
       // runs the SYNCHRONOUS controller end before the HTTP action, which is
       // exactly the stop path under test. (The app's plain 'Hang up' text
       // button is ambiguous with this one in strict mode.)
       await page.getByRole('button', { name: 'Hang up call' }).click();
+      const audioStartsAtHangup = await page.evaluate(() => {
+        const w = window as unknown as { __audioStartsAtHangup?: number };
+        return w.__audioStartsAtHangup ?? -1;
+      });
+      expect(audioStartsAtHangup, 'teardown-point audio baseline must have been captured').toBeGreaterThan(0);
 
       // Portal remains usable (classification controls of the next text call).
       await expect(page.getByRole('button', { name: /Likely (legitimate|scam)/i }).first()).toBeVisible({
         timeout: 15_000,
       });
 
-      // No live capture left behind and no new audio playback begins.
+      // The REAL capture must actually end: every live MediaStreamTrack is
+      // stopped after teardown (spied at the grant site — not the vacuous
+      // enumerateDevices check, which is static regardless of capture).
       await expect
         .poll(
           async () =>
             page.evaluate(() => {
-              const md = navigator.mediaDevices as unknown as {
-                enumerateDevices?: () => Promise<Array<{ kind: string; label: string }>>;
-              };
-              return md.enumerateDevices ? md.enumerateDevices().then((ds) => ds.filter((d) => d.kind === 'audioinput' && d.label).length) : 0;
+              const w = window as unknown as { __liveTracks?: () => number };
+              return w.__liveTracks?.() ?? -1;
             }),
           { timeout: 5_000 },
         )
-        .toBeGreaterThanOrEqual(0); // devices list is static; capture liveness checked via stream tracks below
+        .toBe(0);
       await page.waitForTimeout(2_000);
       const audioStartsAfter = await page.evaluate(() => {
         const w = window as unknown as { __audioStarts?: () => number };
         return w.__audioStarts?.() ?? 0;
       });
-      expect(audioStartsAfter, 'no new audio buffers may be scheduled after hang-up').toBe(audioStartsBefore);
+      expect(
+        audioStartsAfter,
+        `no new audio buffers may be scheduled after the hang-up teardown point (baseline ${audioStartsAtHangup})`,
+      ).toBe(audioStartsAtHangup);
       expect(voiceConnections(tracked).length, 'no NEW voice socket after hang-up').toBeLessThanOrEqual(1);
     },
   );
