@@ -605,7 +605,16 @@ export interface VoiceBriefing {
   engine: 'gemini-audio' | 'fallback';
 }
 
-const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-4-hydrogen'];
+/**
+ * Voice models, tried in order. The retired `gemini-2.5-flash-preview-tts`
+ * endpoint is gone (the 2.5 tier shut down on 1 Dec 2026), so the chain follows
+ * `GEMINI_MODEL_CHAIN`'s audio tiers instead.
+ */
+const TTS_MODELS = [
+  'gemini-4-hydrogen-tts',
+  'gemini-4-neon-tts',
+  'gemini-3.5-flash-lite-tts',
+];
 
 /** Wrap raw PCM16 (24 kHz mono, little-endian) in a valid RIFF/WAVE header. */
 export function pcmToWav(pcm: Buffer, sampleRate = 24_000, channels = 1): Buffer {
@@ -671,6 +680,8 @@ export async function synthesizeVoiceBriefing(
         ],
         config: {
           responseModalities: ['AUDIO'],
+          // Speech wants warmth and variation; the *decisions* being read out
+          // were made by shared/solver.ts, which has no model calls at all.
           temperature: 0.9,
           speechConfig: {
             voiceConfig: { prebuiltVoiceConfig: { voiceName } },

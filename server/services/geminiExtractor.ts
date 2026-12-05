@@ -19,7 +19,7 @@
  *     citations, so demos and live message injection always work.
  * ========================================================================== */
 
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, type ThinkingConfig } from '@google/genai';
 
 import type {
   BudgetConstraint,
@@ -40,11 +40,18 @@ import type {
 /* Configuration                                                              */
 /* -------------------------------------------------------------------------- */
 
-/** Model preference order. Gemini 4 Hydrogen first, then Neon, then Flash. */
+/**
+ * Model preference order.
+ *
+ * Gemini 4 Hydrogen first, then Neon, then Flash Lite. The retired
+ * `gemini-2.5-flash` tier is deliberately gone: Google shut it down on
+ * 1 Dec 2026 and any leftover reference now only buys a routing hop, so the
+ * last-resort entry is the Flash Lite successor it forwards to.
+ */
 export const GEMINI_MODEL_CHAIN: string[] = [
   process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
   'gemini-4-neon',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
 ];
 
 /** Options accepted by `extractTripState`. */
@@ -65,6 +72,20 @@ export function resolveApiKey(apiKey?: string): string | null {
 function createClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
+
+/**
+ * Thinking depth for the extraction pass.
+ *
+ * Gemini 3.5+ retired the deprecated `thinkingBudget` knob (those models error
+ * out when it is set) in favour of `thinkingLevel`. Reading a chat into
+ * constraints is a comprehension task, not a reasoning task, so we pin the
+ * lowest useful tier. The Developer API takes the lowercase tier name on the
+ * wire while the SDK types the camelCase mirror with its proto enum — this is
+ * the single place those two spellings meet.
+ */
+const EXTRACTION_THINKING_CONFIG: ThinkingConfig = {
+  thinkingLevel: 'low' as unknown as ThinkingConfig['thinkingLevel'],
+};
 
 /* -------------------------------------------------------------------------- */
 /* Destination economics (rough SIN market prices, SGD)                       */
@@ -264,16 +285,84 @@ function citationOf(
   };
 }
 
-/** Slice a verbatim, human-sized window out of a message for a quote. */
+/* --- citation slicing ----------------------------------------------------- */
+
+/** Digits and letters — the characters that must never be chopped in half. */
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9]/.test(ch);
+}
+
+/** Sentence/clause openers we can rewind to when a quote starts too deep. */
+function isSentenceBreak(ch: string | undefined): boolean {
+  return ch === '.' || ch === '!' || ch === '?' || ch === '\n';
+}
+
+/** How far back we are willing to open a quote to find a sentence start. */
+const SENTENCE_SNAP_WINDOW = 28;
+
+/**
+ * Move `from` left to the start of the word it lands in, then — when that
+ * leaves the quote opening a few characters into a sentence — back to the
+ * sentence start. Guarantees `from === 0 || !/[A-Za-z0-9]/.test(text[from-1])`.
+ */
+function snapFrom(text: string, from: number): number {
+  let i = Math.max(0, Math.min(from, text.length));
+  while (i > 0 && isWordChar(text[i]) && isWordChar(text[i - 1])) i -= 1;
+  const ceiling = Math.max(0, i - SENTENCE_SNAP_WINDOW);
+  for (let j = i - 1; j >= ceiling; j -= 1) {
+    if (isSentenceBreak(text[j])) {
+      i = Math.min(i, j + 1);
+      break;
+    }
+  }
+  return i;
+}
+
+/**
+ * Move `to` right to the end of the word it lands in, so quotes never end on
+ * a half-word fragment. Guarantees `to >= text.length || !/[A-Za-z0-9]/.test(text[to])`.
+ */
+function snapTo(text: string, to: number): number {
+  let i = Math.max(0, Math.min(to, text.length));
+  while (i > 0 && i < text.length && isWordChar(text[i]) && isWordChar(text[i - 1])) i += 1;
+  return i;
+}
+
+/**
+ * Word-boundary-aligned slice of `text`. The result is *always* an exact
+ * substring of `text` (no ellipsis is ever prepended or appended — the UI does
+ * `message.text.includes(quote)`), and its edges never fall inside a word.
+ */
+export function snippetFrom(text: string, from = 0, to = text.length): string {
+  if (!text) return '';
+  const start = snapFrom(text, from);
+  const end = Math.max(start, snapTo(text, Math.max(from, Math.min(to, text.length))));
+  const body = text.slice(start, end);
+  // Trim only whitespace: whitespace is not a word character, so the boundary
+  // guarantees above survive trimming. Never trim into a word.
+  const trimmed = body.trim();
+  if (!trimmed) return text.trim();
+  return trimmed;
+}
+
+/**
+ * Slice a verbatim, human-sized window out of a message for a quote, snapped
+ * to whole words at both ends (see `snippetFrom`).
+ */
 function verbatimWindow(
   text: string,
   index: number,
   length: number,
   span = 80,
 ): string {
-  const from = Math.max(0, index - 24);
-  const to = Math.min(text.length, index + length + span);
-  return text.slice(from, to).trim();
+  const len = text.length;
+  const anchor = Math.max(0, Math.min(index, len));
+  return snippetFrom(text, Math.max(0, anchor - 24), Math.min(len, anchor + length + span));
+}
+
+/** First `maxChars` of a message, ending on a word boundary. */
+function headOf(text: string, maxChars = 90): string {
+  return snippetFrom(text, 0, maxChars);
 }
 
 /* ========================================================================== */
@@ -346,12 +435,22 @@ export function parseDateRanges(message: ChatMessage, contextMonth?: number): Pa
     end: ISODate | null,
   ) => {
     if (!start) return;
+    let startAt = start;
+    let endAt = end ?? start;
+    // Malformed input defence: "20 Apr to 17 Apr" / "Apr 20-17" is an inverted
+    // range. Normalise it instead of emitting a constraint the solver would
+    // read as an empty day set.
+    if (endAt < startAt) {
+      const swap = startAt;
+      startAt = endAt;
+      endAt = swap;
+    }
     if (found.some((f) => Math.abs(f.index - index) < 3)) return;
     found.push({
       matched,
       index,
-      startDate: start,
-      endDate: end ?? start,
+      startDate: startAt,
+      endDate: endAt,
     });
   };
 
@@ -524,6 +623,10 @@ interface BudgetHit {
   note: string;
 }
 
+/** Plausible spend-ceiling bounds, in SGD. Anything outside is malformed input. */
+const MIN_PLAUSIBLE_BUDGET_SGD = 100;
+const MAX_PLAUSIBLE_BUDGET_SGD = 20_000;
+
 /**
  * Pull the single best spend ceiling out of one message.
  *
@@ -532,7 +635,9 @@ interface BudgetHit {
  *    cannot be attributed to this number;
  *  · numbers inside arithmetic ("flight 762 + hotel 620 = 1830") are ignored;
  *  · a ceiling quoted in the third person ("Priya ... 650 hard cap") is not
- *    attributed to whoever typed it.
+ *    attributed to whoever typed it;
+ *  · NaN, zero, negative ("-$300", "minus 400") and implausible amounts never
+ *    become a constraint.
  */
 function extractBudgetHit(
   message: ChatMessage,
@@ -545,10 +650,14 @@ function extractBudgetHit(
   for (const m of text.matchAll(/\$?\s?(\d{3,5})(?:[.,]\d{1,2})?\s*(sgd|bucks?|dollars?)?/gi)) {
     const raw = m[0];
     const amount = Number(m[1]);
-    if (!Number.isFinite(amount) || amount < 100 || amount > 20000) continue;
+    if (!Number.isFinite(amount)) continue;
+    if (amount < MIN_PLAUSIBLE_BUDGET_SGD || amount > MAX_PLAUSIBLE_BUDGET_SGD) continue;
     const index = m.index ?? 0;
     const before = text.slice(Math.max(0, index - 30), index);
     const after = text.slice(index + raw.length, index + raw.length + 30);
+    // "budget -$300" / "budget minus 400" is not a spend ceiling — a signed or
+    // spelled-out negative is a typo or a debt, never a cap.
+    if (/[-\u2013\u2014]\s*$/.test(before) || /\b(?:minus|negative|neg)\s+$/i.test(before)) continue;
     const hasCurrencyMark = /\$\s?$/.test(before) || Boolean(m[2]);
     const cueWindow = `${before} ${after}`;
 
@@ -578,7 +687,8 @@ function extractBudgetHit(
     if (/^[+\-=]/.test(after) || /\+\s*$/.test(before)) continue;
     if (/=\s*$/.test(before) || /=/.test(before.slice(-12))) continue;
     if (/\b(yen|jpy|myr|rm|thb|usd|idr)\b/i.test(after.slice(0, 12))) continue;
-    // Someone else's ceiling is not this person's ceiling.
+    // Someone else's ceiling is not this person's ceiling — unless the speaker
+    // frames the number as their own ("Eh Marcus, *my* budget is $700").
     const wideBefore = text.slice(Math.max(0, index - 100), index);
     const mentionsOther = otherParticipants.some(
       (name) =>
@@ -586,7 +696,10 @@ function extractBudgetHit(
         wideBefore.toLowerCase().includes(name.toLowerCase()) &&
         !wideBefore.toLowerCase().includes(selfName),
     );
-    if (mentionsOther) continue;
+    const firstPersonCap =
+      /\bmy\b[^.]{0,14}\b(budget|max|cap|ceiling|can|stretch|comfortable|afford)\b/i.test(cueWindow) ||
+      /\b(my budget|i can|i'm good|afford)\b/i.test(cueWindow);
+    if (mentionsOther && !firstPersonCap) continue;
     // "the cap for others stays 650" is not this speaker's own ceiling.
     if (/\b(for others|for the others|everyone else|other pax|for the rest)\b/i.test(cueWindow)) continue;
 
@@ -688,6 +801,30 @@ function extractPace(message: ChatMessage): PacePreference | null {
   if (PACE_CHILL.test(text)) return 'chill';
   if (/\bbalanced\b|\bhalf day packed\b|\bsplit the group\b/i.test(text)) return 'balanced';
   return null;
+}
+
+/* ---- mid-chat withdrawal -------------------------------------------------- */
+
+/**
+ * Explicit "I'm leaving this trip" phrasing. Deliberately narrow: it must name
+ * the speaker's own exit, never a date they merely cannot make and never a bare
+ * "out" ("I will map out the restaurants" is not a resignation).
+ */
+const WITHDRAWAL_CUE =
+  /\b(dropping out|drop out|count me out|drop me|take me out|remove me from (?:the|this)|leaving the (?:group|trip|plan)|left the (?:group|trip)|quit(?:ting)? the (?:trip|group)|exit the trip|no longer (?:joining|in|coming)|not joining anymore|can(?:no)t join anymore|i am out|i'?m out|out of this trip|out of the trip)\b/i;
+
+/** "if it goes over 650 I'm out" is a price veto, not a resignation. */
+const CONDITIONAL_EXIT_CUE = /\b(if|unless|what if|in case|only if|otherwise)\b/i;
+
+/** True when a message is an explicit, unconditional withdrawal from the trip. */
+export function isWithdrawalMessage(message: ChatMessage): boolean {
+  if (message.isAgent) return false;
+  const text = message.text;
+  if (!WITHDRAWAL_CUE.test(text)) return false;
+  if (CONDITIONAL_EXIT_CUE.test(text)) return false;
+  // A bare "out" is too loose on its own ("out of budget", "check out this").
+  // Require first-person exit language somewhere in the message.
+  return /\b(i'?m|i am|i'?ll|i will|count me|drop me|take me|remove me|me)\b/i.test(text);
 }
 
 /* ---- destinations -------------------------------------------------------- */
@@ -794,10 +931,18 @@ export function extractTripStateLocal(
   const speakerNames = [...new Set(ordered.filter((m) => !m.isAgent).map((m) => m.sender))];
   /** Month the group is currently talking about, for month-less replies. */
   let contextMonth: number | undefined;
+  /** Explicit "I'm out" messages, applied once the window is known. */
+  const withdrawals: { participant: string; message: ChatMessage }[] = [];
 
   for (const message of ordered) {
     if (message.isAgent) continue;
     const profile = ensureParticipant(message.sender);
+
+    /* mid-chat withdrawal — handled after the candidate window is known */
+    if (isWithdrawalMessage(message)) {
+      withdrawals.push({ participant: profile.name, message });
+      continue;
+    }
 
     /* dates */
     for (const range of parseDateRanges(message, contextMonth)) {
@@ -931,8 +1076,8 @@ export function extractTripStateLocal(
           field: 'pace',
           previousValue: earlier.value,
           newValue: latest.value,
-          oldCitation: citationOf(earlier.message, earlier.message.text.slice(0, 70)),
-          newCitation: citationOf(latest.message, latest.message.text.slice(0, 70)),
+          oldCitation: citationOf(earlier.message, headOf(earlier.message.text, 70)),
+          newCitation: citationOf(latest.message, headOf(latest.message.text, 70)),
         });
       }
     }
@@ -1005,8 +1150,63 @@ export function extractTripStateLocal(
   const pool = usable.length > 0 ? usable : constraints;
   const startDates = pool.map((c) => c.startDate).sort();
   const endDates = pool.map((c) => c.endDate).sort();
-  const candidateWindowStart: ISODate = startDates[0] ?? '2026-04-16';
-  const candidateWindowEnd: ISODate = endDates[endDates.length - 1] ?? candidateWindowStart;
+  const rawWindowStart: ISODate = startDates[0] ?? '2026-04-16';
+  const rawWindowEnd: ISODate = endDates[endDates.length - 1] ?? rawWindowStart;
+
+  /**
+   * Clamp the candidate window to the same 45-day ceiling the solver's grid
+   * uses. A chat that wandered across three months must not produce a 90-day
+   * "candidate window" — the trip is still a long weekend.
+   */
+  const MAX_CANDIDATE_WINDOW_DAYS = 45;
+  const windowStartDay = Date.parse(`${rawWindowStart}T00:00:00Z`);
+  const windowSpanDays = Math.round(
+    (Date.parse(`${rawWindowEnd}T00:00:00Z`) - windowStartDay) / 86_400_000,
+  );
+  const candidateWindowStart: ISODate = rawWindowStart;
+  const candidateWindowEnd: ISODate =
+    Number.isFinite(windowSpanDays) && windowSpanDays > MAX_CANDIDATE_WINDOW_DAYS
+      ? new Date(windowStartDay + MAX_CANDIDATE_WINDOW_DAYS * 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+      : rawWindowEnd;
+
+  /* ---- mid-chat withdrawals ------------------------------------------------ */
+  for (const withdrawal of withdrawals) {
+    const profile = participants.get(withdrawal.participant.toLowerCase());
+    if (!profile) continue;
+    const blocker: DateConstraint = {
+      id: `${profile.name.toLowerCase().replace(/\s+/g, '-')}-withdrawn`,
+      participant: profile.name,
+      startDate: candidateWindowStart,
+      endDate: candidateWindowEnd,
+      status: 'unavailable',
+      reason: 'Left the trip mid-chat',
+      citation: citationOf(
+        withdrawal.message,
+        verbatimWindow(withdrawal.message.text, 0, withdrawal.message.text.length, 60),
+      ),
+    };
+    // Every earlier availability claim is superseded by the exit, and the
+    // supersession is written into the audit trail like any other mind change.
+    for (const existing of profile.dateConstraints) {
+      if (existing.supersededBy) continue;
+      existing.supersededBy = blocker.id;
+      overrides.push({
+        participant: profile.name,
+        field: 'dates',
+        previousValue: `${existing.status} · ${existing.startDate} → ${existing.endDate}`,
+        newValue: `unavailable · ${blocker.startDate} → ${blocker.endDate} (dropped out)`,
+        oldCitation: existing.citation,
+        newCitation: blocker.citation,
+      });
+    }
+    profile.dateConstraints.push(blocker);
+    constraints.push(blocker);
+    if (!profile.notes.includes('Dropped out mid-chat')) {
+      profile.notes.push('Dropped out mid-chat');
+    }
+  }
 
   const explicitNights = extractDurationNights(ordered);
   const windowNights = nightsBetween(candidateWindowStart, candidateWindowEnd);
@@ -1014,6 +1214,11 @@ export function extractTripStateLocal(
 
   /* ---- open questions ---------------------------------------------------- */
   const unresolvedQuestions: string[] = [];
+  for (const withdrawal of withdrawals) {
+    unresolvedQuestions.push(
+      `${withdrawal.participant} dropped out mid-chat — confirm the plan without them (or refund their share).`,
+    );
+  }
   if (destinations.filter((d) => d.supporters.length > 0).length > 1) {
     unresolvedQuestions.push(
       `Destination still split: ${destinations
@@ -1101,7 +1306,10 @@ Read a messy Telegram export and return ONE JSON object describing every constra
 Rules:
 1. Extract ALL participants. Every constraint must cite the message it came from.
 2. A Citation is exactly { "messageId": "<id from the transcript>", "sender": "...", "timestamp": "...", "quote": "<VERBATIM substring of that message>" }.
-   NEVER invent a messageId. Quote must be copied character-for-character from the message.
+   NEVER invent a messageId. Quote must be copied character-for-character from the message —
+   no added ellipsis, no paraphrase, no re-punctuation. It must also start at the beginning of
+   a word (ideally the start of a sentence) and end at the end of a word: never quote a
+   half-word fragment at either end.
 3. DATES: one DateConstraint per stated availability. Use ISO dates (YYYY-MM-DD).
    If someone changes their mind ("actually I can do...", "ignore my earlier message"),
    keep BOTH rows and set the earlier row's "supersededBy" to the id of the later, winning row.
@@ -1176,12 +1384,19 @@ function sanitizeCitation(
   }
   if (!message) message = [...byId.values()][Math.min(index, byId.size - 1)];
   const quoteRaw = asString(obj.quote);
-  const quote =
-    message && quoteRaw && message.text.includes(quoteRaw)
-      ? quoteRaw
-      : message
-        ? message.text.slice(0, 90)
-        : quoteRaw;
+  let quote = quoteRaw;
+  if (message) {
+    const at = quoteRaw ? message.text.indexOf(quoteRaw) : -1;
+    if (at >= 0) {
+      // Exact substring — keep it, but never let the model's own half-word
+      // edges through: re-snap both ends to whole words inside the source text.
+      quote = snippetFrom(message.text, at, at + quoteRaw.length);
+    } else {
+      // Hallucinated / paraphrased quote: fall back to a real, word-aligned
+      // head of the message so `text.includes(quote)` still holds.
+      quote = headOf(message.text, 90);
+    }
+  }
   return {
     messageId: message?.id ?? 'unknown',
     sender: message?.sender ?? claimedSender ?? 'unknown',
@@ -1239,7 +1454,13 @@ export function sanitizeExtractedState(
     const budgetObj = asObject(profileObj.budget);
     if (budgetObj) {
       const maxSgd = asNumber(budgetObj.maxSgd, 0);
-      if (maxSgd > 0) {
+      // Malformed-model defence: NaN, zero, negatives and absurd ceilings are
+      // dropped rather than fed to the solver.
+      if (
+        Number.isFinite(maxSgd) &&
+        maxSgd >= MIN_PLAUSIBLE_BUDGET_SGD &&
+        maxSgd <= MAX_PLAUSIBLE_BUDGET_SGD
+      ) {
         const budget: BudgetConstraint = {
           participant: asString(budgetObj.participant) || name,
           maxSgd,
@@ -1250,7 +1471,14 @@ export function sanitizeExtractedState(
         const note = asString(budgetObj.note);
         if (note) budget.note = note;
         const previous = asNumber(budgetObj.previousMaxSgd, 0);
-        if (previous > 0 && previous !== maxSgd) budget.previousMaxSgd = previous;
+        if (
+          Number.isFinite(previous) &&
+          previous > 0 &&
+          previous <= MAX_PLAUSIBLE_BUDGET_SGD &&
+          previous !== maxSgd
+        ) {
+          budget.previousMaxSgd = previous;
+        }
         profile.budget = budget;
       }
     }
@@ -1420,6 +1648,14 @@ async function extractWithGemini(
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
         config: {
           responseMimeType: 'application/json',
+          // Extraction is a reading task, not a reasoning task: pin the
+          // thinking depth so a 200-message chat stays inside Cloud Run's
+          // request budget. `thinkingLevel` only — `thinkingBudget` is
+          // deprecated and rejected by Gemini 3.5+ models.
+          thinkingConfig: EXTRACTION_THINKING_CONFIG,
+          // Low temperature only nudges wording. It does NOT make extraction
+          // deterministic — every number the plan rests on is decided by
+          // shared/solver.ts, which has no model calls at all.
           temperature: 0.15,
           systemInstruction: EXTRACTION_SYSTEM_PROMPT,
         },

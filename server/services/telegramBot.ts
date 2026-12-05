@@ -36,9 +36,141 @@ export function telegramConfigured(): boolean {
   return Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
 }
 
+/** The shared secret Telegram echoes back in `X-Telegram-Bot-Api-Secret-Token`. */
+export function telegramWebhookSecret(): string {
+  return process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? '';
+}
+
+/* -------------------------------------------------------------------------- */
+/* Request authorisation                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** Length-independent compare, so a wrong secret is not timed byte by byte. */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function headerOf(
+  headers: Record<string, string | string[] | undefined>,
+  name: string,
+): string | undefined {
+  const raw = headers[name.toLowerCase()];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** Outcome of an auth check, ready to become an HTTP status. */
+export interface AuthResult {
+  ok: boolean;
+  status: number;
+  message: string;
+}
+
+const OK_AUTH: AuthResult = { ok: true, status: 200, message: 'authorised' };
+
+/**
+ * Authorise an inbound Telegram webhook update.
+ *
+ * Rules, in order:
+ *  · `TELEGRAM_WEBHOOK_SECRET` set  -> the `X-Telegram-Bot-Api-Secret-Token`
+ *    header MUST be present (401 when missing) and MUST match (403 when wrong).
+ *    Enforced in simulation mode too: a configured secret is never optional.
+ *  · no secret but a live `TELEGRAM_BOT_TOKEN` -> refuse (503-class config
+ *    error reported as 403). A production bot must never accept unauthenticated
+ *    updates that mutate sessions.
+ *  · no secret and no token -> keyless demo mode, open.
+ */
+export function authorizeWebhookRequest(
+  headers: Record<string, string | string[] | undefined> = {},
+): AuthResult {
+  const expected = telegramWebhookSecret();
+  const provided = headerOf(headers, 'x-telegram-bot-api-secret-token');
+  if (expected) {
+    if (!provided) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Missing X-Telegram-Bot-Api-Secret-Token header.',
+      };
+    }
+    if (!safeEqual(provided, expected)) {
+      return { ok: false, status: 403, message: 'Webhook secret token missing or wrong.' };
+    }
+    return OK_AUTH;
+  }
+  if (telegramConfigured()) {
+    return {
+      ok: false,
+      status: 403,
+      message:
+        'TELEGRAM_WEBHOOK_SECRET is not configured. Set it before registering a live bot webhook — unauthenticated updates would let anyone rewrite your sessions.',
+    };
+  }
+  return OK_AUTH;
+}
+
+/** `confirm: true` in the JSON body — the human-approval fair-play guard. */
+export function hasExplicitConfirm(body: unknown): boolean {
+  return Boolean(
+    body && typeof body === 'object' && (body as Record<string, unknown>).confirm === true,
+  );
+}
+
+/**
+ * Authorise an operator-triggered *outbound* bot action (broadcast, poll push).
+ *
+ * A live bot token means this endpoint can make the bot speak into real
+ * Telegram groups, so it needs BOTH:
+ *  · the `X-Telegram-Bot-Api-Secret-Token` / `X-Admin-Secret` header matching
+ *    `TELEGRAM_WEBHOOK_SECRET` (401 missing, 403 wrong, 403 unconfigured), and
+ *  · an explicit `confirm: true` in the JSON body (enforced by the caller via
+ *    {@link hasExplicitConfirm}).
+ * Keyless simulation mode cannot send anything real, so only the secret check
+ * applies when a secret happens to be configured.
+ */
+export function authorizeOutboundRequest(
+  headers: Record<string, string | string[] | undefined> = {},
+): AuthResult {
+  const expected = telegramWebhookSecret();
+  const provided =
+    headerOf(headers, 'x-telegram-bot-api-secret-token') ??
+    headerOf(headers, 'x-admin-secret');
+  if (!telegramConfigured() && !expected) return OK_AUTH;
+  if (!expected) {
+    return {
+      ok: false,
+      status: 403,
+      message:
+        'TELEGRAM_WEBHOOK_SECRET must be set before an outbound bot send can be authorised.',
+    };
+  }
+  if (!provided) {
+    return {
+      ok: false,
+      status: 401,
+      message:
+        'Send X-Telegram-Bot-Api-Secret-Token (or X-Admin-Secret) matching TELEGRAM_WEBHOOK_SECRET.',
+    };
+  }
+  if (!safeEqual(provided, expected)) {
+    return { ok: false, status: 403, message: 'Admin secret token missing or wrong.' };
+  }
+  return OK_AUTH;
+}
+
+/** Did a request carry a matching secret? Used by the config/debug endpoints. */
+export function webhookSecretConfigured(): boolean {
+  return telegramWebhookSecret().length > 0;
+}
+
 /** Shape returned by `GET /api/telegram/config`. */
 export interface TelegramConfig {
   configured: boolean;
+  /** Whether the shared webhook/admin secret is configured. */
+  secretConfigured: boolean;
   webhookPath: string;
   supportedCommands: string[];
   setupInstructions: string[];
@@ -48,6 +180,7 @@ export interface TelegramConfig {
 export function getTelegramConfig(): TelegramConfig {
   return {
     configured: telegramConfigured(),
+    secretConfigured: webhookSecretConfigured(),
     webhookPath: '/api/telegram/webhook',
     supportedCommands: [
       '/jiosync',
@@ -59,12 +192,14 @@ export function getTelegramConfig(): TelegramConfig {
     setupInstructions: [
       '1. Message @BotFather in Telegram and send /newbot (or /mybots → your bot → Bot Settings).',
       '2. Copy the HTTP API token into TELEGRAM_BOT_TOKEN in your environment (Cloud Run: add it to the service, never to git).',
-      `3. Set TELEGRAM_WEBHOOK_SECRET to a long random string, then register the endpoint:`,
-      `     curl "https://api.telegram.org/bot\$TOKEN/setWebhook?url=https://<your-cloud-run-url>/api/telegram/webhook?secret=\$TELEGRAM_WEBHOOK_SECRET"`,
-      '4. Add the bot to your trip supergroup (make it admin if group privacy is ON, otherwise it only sees commands).',
-      '5. Link the group to a session: POST /api/sessions/import-telegram with { "telegramChatId": "-100xxxxxxxx" }, or send /jiosync <session-id> in the group.',
-      '6. Talk to the group as normal — JioSync ingests every message, re-solves consensus, and answers /status, /conflicts, /poll and /compromise.',
-      '7. No token yet? Everything above runs in simulation mode: the UI shows the exact sendPoll payload Telegram would receive.',
+      '3. Set TELEGRAM_WEBHOOK_SECRET to a long random string — REQUIRED once a bot token exists. Webhook updates without a matching X-Telegram-Bot-Api-Secret-Token header get 401/403, and outbound sends (broadcast / poll push) are refused too.',
+      `4. Register the endpoint (Telegram echoes the secret back as a header):`,
+      `     curl "https://api.telegram.org/bot\$TOKEN/setWebhook?url=https://<your-cloud-run-url>/api/telegram/webhook&secret_token=\$TELEGRAM_WEBHOOK_SECRET"`,
+      '5. Add the bot to your trip supergroup (make it admin if group privacy is ON, otherwise it only sees commands).',
+      '6. Link the group to a session: POST /api/sessions/import-telegram with { "telegramChatId": "-100xxxxxxxx" }, or send /jiosync <session-id> in the group.',
+      '7. Talk to the group as normal — JioSync ingests every message, re-solves consensus, and answers /status, /conflicts, /poll and /compromise.',
+      '8. Operator pushes (POST /api/telegram/broadcast) need BOTH the secret header and { "confirm": true } in the body.',
+      '9. No token yet? Everything above runs in simulation mode: the UI shows the exact sendPoll payload Telegram would receive.',
     ],
   };
 }
@@ -387,20 +522,16 @@ export async function handleTelegramWebhook(
   handlers: TelegramWebhookHandlers,
   headers: Record<string, string | string[] | undefined> = {},
 ): Promise<TelegramWebhookResult> {
-  const expected = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
-  if (expected) {
-    const raw = headers['x-telegram-bot-api-secret-token'];
-    const provided = Array.isArray(raw) ? raw[0] : raw;
-    if (provided !== expected) {
-      return {
-        ok: false,
-        status: 403,
-        handled: false,
-        replies: [],
-        simulated: false,
-        message: 'Webhook secret token missing or wrong.',
-      };
-    }
+  const auth = authorizeWebhookRequest(headers);
+  if (!auth.ok) {
+    return {
+      ok: false,
+      status: auth.status,
+      handled: false,
+      replies: [],
+      simulated: false,
+      message: auth.message,
+    };
   }
 
   const payload = (update ?? {}) as Record<string, unknown>;

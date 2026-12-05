@@ -61,9 +61,17 @@ export interface ImportInput {
 /* Paths                                                                      */
 /* -------------------------------------------------------------------------- */
 
-const DATA_DIR = process.env.JIOSYNC_DATA_DIR
-  ? path.resolve(process.env.JIOSYNC_DATA_DIR)
-  : path.resolve(process.cwd(), 'data', 'sessions');
+/**
+ * Where the JSON session mirror lives. `JIOSYNC_DATA_DIR` (set by the Docker
+ * image) wins, `DATA_DIR` is kept as a fallback so an older Cloud Run revision
+ * or a shell export still points at the same directory, and a bare local run
+ * uses ./data/sessions.
+ */
+const DATA_DIR = path.resolve(
+  process.env.JIOSYNC_DATA_DIR?.trim() ||
+    process.env.DATA_DIR?.trim() ||
+    path.resolve(process.cwd(), 'data', 'sessions'),
+);
 
 async function ensureDir(): Promise<void> {
   try {

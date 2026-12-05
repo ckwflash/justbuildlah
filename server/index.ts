@@ -34,11 +34,16 @@ import {
 } from './services/geminiExtractor.js';
 import { generateCompromises, synthesizeVoiceBriefing } from './services/mediator.js';
 import {
+  authorizeOutboundRequest,
+  authorizeWebhookRequest,
   getTelegramConfig,
   handleTelegramWebhook,
+  hasExplicitConfirm,
   sendTelegramMessage,
   sendTelegramPoll,
   toChatMessage,
+  webhookSecretConfigured,
+  type AuthResult,
 } from './services/telegramBot.js';
 import { store, type SessionSummary } from './services/storage.js';
 
@@ -149,9 +154,25 @@ async function messageFromRequest(req: Request): Promise<ChatMessage | null> {
   return message;
 }
 
+/** Reject an unauthenticated outbound bot push with the auth module's verdict. */
+function unauthorized(res: Response, auth: AuthResult): boolean {
+  if (auth.ok) return false;
+  res.status(auth.status).json({ ok: false, error: auth.message });
+  return true;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Health + session reads                                                     */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Platform liveness probe. Deliberately trivial and dependency-free (no store
+ * init, no I/O) so a Cloud Run / load-balancer check can never be failed by a
+ * slow disk or a Gemini timeout. `/api/health` below is the richer variant.
+ */
+app.get('/healthz', (_req, res) => {
+  res.status(200).json({ ok: true });
+});
 
 app.get(
   '/api/health',
@@ -161,6 +182,7 @@ app.get(
       ok: true,
       geminiConfigured: Boolean(resolveApiKey()),
       telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+      webhookSecretConfigured: webhookSecretConfigured(),
       defaultModel: GEMINI_MODEL_CHAIN[0],
       modelChain: GEMINI_MODEL_CHAIN,
       sessions: store.list().length,
@@ -339,6 +361,24 @@ const pollHandler = route(async (req, res) => {
 
   const chatId =
     stringField(req, 'chatId') ?? session0.telegramChatId ?? 'unconfigured-chat';
+
+  /*
+   * Outbound Bot API push. With a live token this endpoint makes the bot speak
+   * into a real group, so it needs the admin secret header AND an explicit
+   * confirm:true (the same fair-play guard as /api/telegram/broadcast). In
+   * keyless simulation mode nothing leaves the process, so it stays open for
+   * the bundled UI's demo button.
+   */
+  if (process.env.TELEGRAM_BOT_TOKEN?.trim()) {
+    if (unauthorized(res, authorizeOutboundRequest(req.headers as Record<string, string | string[] | undefined>))) return;
+    if (!hasExplicitConfirm(req.body)) {
+      return void badRequest(
+        res,
+        'Pushing a poll to a live Telegram group needs { "confirm": true } in the body.',
+      );
+    }
+  }
+
   const result = await sendTelegramPoll(chatId, question, options);
 
   const inject =
@@ -411,7 +451,7 @@ app.post('/api/voice/briefing', ttsHandler);
 
 const evalHandler = route(async (_req, res) => {
   await store.init();
-  res.json(runSolverEvals());
+  res.json(await runSolverEvals());
 });
 
 app.get('/api/eval-summary', evalHandler);
@@ -435,6 +475,28 @@ app.get('/api/telegram/sample-export', (_req, res) => {
 app.post(
   '/api/telegram/broadcast',
   route(async (req, res) => {
+    /*
+     * Broadcasting speaks as the bot into an arbitrary chat id, so it is the
+     * most dangerous route in the app. Two independent gates, both required:
+     *   1. an explicit { "confirm": true } in the JSON body — the human
+     *      fair-play guard, so no stray click or crawler can fire it;
+     *   2. a matching X-Telegram-Bot-Api-Secret-Token / X-Admin-Secret header
+     *      whenever a bot token is configured (or a secret is configured).
+     */
+    if (!hasExplicitConfirm(req.body)) {
+      return void badRequest(
+        res,
+        'Broadcast refused: send { "confirm": true } in the body to approve an outbound Telegram broadcast.',
+      );
+    }
+    if (
+      unauthorized(
+        res,
+        authorizeOutboundRequest(req.headers as Record<string, string | string[] | undefined>),
+      )
+    ) {
+      return;
+    }
     const text = stringField(req, 'text') ?? '';
     if (!text) return void badRequest(res, 'Body needs { text }.');
     const chatId =
@@ -445,10 +507,24 @@ app.post(
   }),
 );
 
-/** Live Telegram Bot webhook (secret verified when configured). */
+/** Live Telegram Bot webhook (secret enforced — see authorizeWebhookRequest). */
 app.post(
   '/api/telegram/webhook',
   route(async (req, res) => {
+    const preflight = authorizeWebhookRequest(
+      req.headers as Record<string, string | string[] | undefined>,
+    );
+    if (!preflight.ok) {
+      res.status(preflight.status).json({
+        ok: false,
+        status: preflight.status,
+        handled: false,
+        replies: [],
+        simulated: false,
+        message: preflight.message,
+      });
+      return;
+    }
     const result = await handleTelegramWebhook(
       req.body,
       {
@@ -498,6 +574,7 @@ if (existsSync(DIST_DIR)) {
 <h1>JioSync API is running</h1>
 <p>No client bundle found. Run <code>npm run build:client</code>, or use <code>npm run dev</code> for Vite on :5174.</p>
 <ul>
+  <li><a href="/healthz">/healthz</a></li>
   <li><a href="/api/health">/api/health</a></li>
   <li><a href="/api/sessions">/api/sessions</a></li>
   <li><a href="/api/eval-summary">/api/eval-summary</a></li>
