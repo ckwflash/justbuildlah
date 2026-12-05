@@ -7,9 +7,22 @@ INTERVAL="${1:-20}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TOKEN=$(grep '^GITHUB_TOKEN=' "$REPO_DIR/.env" | cut -d= -f2- | tr -d '"')
 SEEN=/tmp/issue-feed-seen.txt
+NOTIFY=0
+ARGS=()
+for a in "$@"; do
+  case "$a" in
+    --notify) NOTIFY=1 ;;
+    *) ARGS+=("$a") ;;
+  esac
+done
+INTERVAL="${ARGS[0]:-20}"
+
+notify_macos() { # $1=title $2=body
+  osascript -e "display notification \"$2\" with title \"$1\"" 2>/dev/null
+}
 touch "$SEEN"
 
-echo "📡 Live feed: $REPO (every ${INTERVAL}s, Ctrl-C to stop)"
+echo "📡 Live feed: $REPO (every ${INTERVAL}s, Ctrl-C to stop)"${NOTIFY:+ · macOS notifications ON}
 
 render() { # $1 = comment id
 python3 - "$1" <<'PY'
@@ -43,6 +56,21 @@ while true; do
     echo "$id" >> "$SEEN"
     [ "$FIRST" = "1" ] && continue   # skip backlog on first run
     render "$id"
+    if [ "$NOTIFY" = "1" ]; then
+      SUMMARY=$(python3 - "$id" <<'PY'
+import json, sys
+try:
+    comments = json.load(open('/tmp/issue-feed.json'))
+    c = next(c for c in comments if str(c['id']) == sys.argv[1])
+    num = c['issue_url'].rstrip('/').split('/')[-1]
+    body = (c.get('body') or '').replace('\n', ' ')[:80]
+    print(f"#{num} {c['user']['login']}: {body}")
+except Exception:
+    pass
+PY
+)
+      [ -n "$SUMMARY" ] && notify_macos "📡 Issue feed update" "$SUMMARY"
+    fi
   done
   FIRST=0
   sleep "$INTERVAL"
