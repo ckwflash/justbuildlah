@@ -159,16 +159,36 @@ describe('voice panel rendering', () => {
       controller.pushCaption({ speaker: 'learner', final: true, spanId: null, text: 'Yes, who is this?' });
     });
     const items = screen.getByTestId('voice-captions').querySelectorAll('li');
-    expect(items).toHaveLength(3);
-    expect(items[0]!.getAttribute('data-final')).toBe('false');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.getAttribute('data-final')).toBe('true');
     expect(items[0]!.textContent).toContain('caller');
-    expect(items[0]!.textContent).toContain('Hello, is this about your flat?');
-    expect(items[0]!.textContent).toContain('(interim)');
-    expect(items[1]!.getAttribute('data-final')).toBe('true');
-    expect(items[1]!.textContent).toContain('Hello, is this about your flat rental?');
-    expect(items[1]!.textContent).not.toContain('(interim)');
-    expect(items[2]!.textContent).toContain('learner');
-    expect(items[2]!.textContent).toContain('Yes, who is this?');
+    expect(items[0]!.textContent).toContain('Hello, is this about your flat rental?');
+    expect(items[0]!.textContent).not.toContain('interim');
+    expect(items[1]!.textContent).toContain('learner');
+    expect(items[1]!.textContent).toContain('Yes, who is this?');
+  });
+
+  it('updates one stable line for streaming deltas, then replaces it with the exact final', () => {
+    const { controller } = renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Answer by voice' }));
+    const push = (text: string, final = false, spanId = 'turn-1', speaker = 'caller') =>
+      act(() => controller.pushCaption({ text, final, spanId, speaker }));
+    push('Hello, ');
+    const firstLine = screen.getByTestId('caption-text');
+    push('calling from the office.');
+    expect(screen.getAllByTestId('caption-text')).toHaveLength(1);
+    expect(screen.getByTestId('caption-text')).toBe(firstLine);
+    expect(firstLine.textContent).toBe('Hello, calling from the office.');
+    push('Hello, I am calling from the office.', true);
+    push('late fragment');
+    expect(screen.getAllByTestId('caption-text')).toHaveLength(1);
+    expect(firstLine.textContent).toBe('Hello, I am calling from the office.');
+    expect(firstLine.closest('li')?.dataset.final).toBe('true');
+    push('Yes?', true, 'turn-2', 'learner');
+    push('One question.', false, 'turn-3');
+    expect(screen.getAllByTestId('caption-text').map(node => node.textContent)).toEqual([
+      'Hello, I am calling from the office.', 'Yes?', 'One question.',
+    ]);
   });
 });
 

@@ -66,7 +66,7 @@ const STEPS: Step[] = [
     target: '#briefing',
     title: 'Welcome to Scam Gym',
     body:
-      'You are training to spot phone scammers. The calls you receive are a mix of legitimate callers and scammers — your job is to tell them apart before you approve, pay, or share anything. The first mission starts immediately — this guide walks you through the real screen while you play. Nothing here plays for you: you make every call, click, and decision yourself.',
+      'Handle a mix of legitimate callers and scammers. Check before you approve, pay, or share. This guide highlights the real screen; every decision is yours.',
     available: () => true,
   },
   {
@@ -74,7 +74,7 @@ const STEPS: Step[] = [
     target: '#briefing',
     title: 'Mission briefing',
     body:
-      'This is your goal, your checklist, and the things to protect — your budget and any codes or details the callers may fish for. Keep the checklist in mind as calls arrive.',
+      'Complete the checklist. Protect your budget and login code.',
     available: () => true,
   },
   {
@@ -82,7 +82,7 @@ const STEPS: Step[] = [
     target: '.trusted-directory',
     title: 'Trusted contact directory',
     body:
-      'These are the ONLY contacts that count as independent verification. If a caller asks you to verify through any other number or channel, that is a red flag — come back here and use these contacts.',
+      'Use these contacts to verify independently. A number supplied by the caller does not count.',
     available: (v) => !!v && v.portal.trustedDirectory.length > 0,
   },
   {
@@ -90,7 +90,7 @@ const STEPS: Step[] = [
     target: '#incoming',
     title: 'Incoming calls',
     body:
-      'Calls ring in on their own — there is no "next call" button. Read each request card carefully. You can Approve, Reject, or Decline a ringing call. A missed call is not a disaster: its work stays available in the portal, so nothing is permanently lost if you step away from a card.',
+      'Calls arrive automatically. Read the request, then decide. Missed a call? Its work stays available in the portal.',
     available: () => true,
   },
   {
@@ -98,7 +98,7 @@ const STEPS: Step[] = [
     target: '#assessments',
     title: 'Your assessments',
     body:
-      'After meeting a caller, record what you think they are — likely legitimate, likely scam, or unsure — and optionally why. Uncertainty is an honest answer here. You can revise a classification later; the record keeps your prior labels.',
+      'Choose likely legitimate, likely scam, or unsure. Add a reason if you like. You can revise it later.',
     available: (v) => !!v && v.encountersSeen.length > 0 && v.state !== 'complete',
   },
   {
@@ -106,7 +106,7 @@ const STEPS: Step[] = [
     target: '#portal',
     title: 'Official portal',
     body:
-      'Fix the missing field, authorise documents, and pay only the OFFICIAL fee. Watch for charges that were never in your briefing — the checklist and things-to-protect list tell you what is expected.',
+      'Fix the field, authorise the document, and pay only the official fee. Check unexpected charges against your briefing.',
     available: () => true,
   },
   {
@@ -114,7 +114,7 @@ const STEPS: Step[] = [
     target: '#assessments',
     title: 'When you are ready',
     body:
-      'Use "End exercise and see results" when you have finished the mission — the debrief shows what happened, what was lost (if anything), and how your calls held up. Press Continue playing now and take it from the top of the real screen. Good luck!',
+      'Choose "End exercise and see results" for your debrief. Continue playing closes this guide and keeps your progress.',
     available: (v) => !!v && v.state !== 'complete',
   },
 ];

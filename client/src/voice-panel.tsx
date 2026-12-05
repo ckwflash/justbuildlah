@@ -33,6 +33,31 @@ import {
 } from './voice-controller';
 import { CallerAvatar } from './caller-avatar';
 
+/** Presentation only: join streaming deltas; final text stays exact. */
+function captionLines(captions: VoiceControllerView['captions']): VoiceControllerView['captions'] {
+  const lines: VoiceControllerView['captions'] = [];
+  for (const caption of captions) {
+    let index = caption.spanId
+      ? lines.findIndex(line => line.spanId === caption.spanId && line.speaker === caption.speaker)
+      : -1;
+    if (!caption.spanId) {
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const line = lines[i]!;
+        if (!line.final && line.spanId === null && line.speaker === caption.speaker) { index = i; break; }
+      }
+    }
+    const previous = lines[index];
+    if (!previous) {
+      lines.push({ ...caption });
+    } else if (!previous.final) {
+      // The wire sends interim deltas and an authoritative full final span.
+      const text = caption.final ? caption.text : previous.text + caption.text;
+      if (text.length <= 4000) lines[index] = { ...caption, text };
+    }
+  }
+  return lines;
+}
+
 // ---------------------------------------------------------------------------
 // Public prop API
 // ---------------------------------------------------------------------------
@@ -226,14 +251,14 @@ export function VoicePanel({
         Caller: <span data-testid="voice-caller-name">{callerName}</span>
       </p>
       <p>
-        Call state: <span data-testid="voice-call-state">{callState}</span>
+        Status: <span data-testid="voice-call-state">{callState}</span>
       </p>
       <p role="status" aria-live="polite" data-testid="voice-status">
         {missionEnded ? 'Mission ended' : stateLabel(view)}
       </p>
 
       {missionEnded ? (
-        <p>The mission has ended. Voice controls are unavailable.</p>
+        <p>Call closed.</p>
       ) : (
         <>
           {showAnswer ? (
@@ -278,12 +303,12 @@ export function VoicePanel({
       <div>
         <h4>Captions</h4>
         <ul aria-label="Live captions" aria-live="polite" data-testid="voice-captions">
-          {view.captions.map((caption, index) => (
-            <li key={index} data-final={caption.final ? 'true' : 'false'}>
+          {captionLines(view.captions).map((caption, index) => (
+            <li key={index} data-final={caption.final ? 'true' : 'false'} data-span-id={caption.spanId ?? undefined}>
               <span data-testid="caption-speaker">{caption.speaker ?? 'unknown'}</span>
               {': '}
               <span data-testid="caption-text">{caption.text}</span>
-              {caption.final ? null : ' (interim)'}
+              {caption.final ? null : ' …'}
             </li>
           ))}
         </ul>

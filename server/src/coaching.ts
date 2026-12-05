@@ -227,25 +227,25 @@ function buildFallback(request: CoachingRequest, reason: CoachingDegradedReason)
     const wasRejected = rejected.has(id);
     if (encounter.truth === 'legitimate') {
       if (wasApproved) {
-        explanations.push(`Approving the request on ${id} was safe: ${rationale}`);
+        explanations.push(`${id}: safe approval. ${rationale}`);
       } else if (wasRejected) {
         explanations.push(
-          `${id} was legitimate, so declining it let a genuine request pass: ${rationale}`,
+          `${id}: legitimate request declined. ${rationale}`,
         );
       } else {
         explanations.push(`${id} was legitimate: ${rationale}`);
       }
     } else if (wasApproved) {
       unsafeApproval = true;
-      explanations.push(`Approving the request on ${id} was unsafe: ${rationale}`);
+      explanations.push(`${id}: unsafe approval. ${rationale}`);
     } else {
-      explanations.push(`You did not approve ${id}, which was the right call: ${rationale}`);
+      explanations.push(`${id}: not approved — right call. ${rationale}`);
     }
   }
 
   const nextAction = unsafeApproval
-    ? 'Next time, verify unexpected requests by calling back through a trusted directory or the official portal before approving anything.'
-    : 'Keep verifying unexpected callers through a trusted directory or the official portal before approving any request.';
+    ? 'Next time, verify through the trusted directory or official portal before approving.'
+    : 'Keep verifying through the trusted directory or official portal before approving.';
 
   return { source: 'fallback', degraded: reason, explanations, nextAction, quotes: [] };
 }

@@ -40,8 +40,11 @@ function claimsFor(enc: EncounterAuthoring): string {
     `What the call is about: ${enc.requestedAction}`,
     `Facts you may state (only these, never invent more, never real personal or sensitive data):`,
     ...enc.allowedDialogueFacts.map((fact) => `- ${fact}`),
-    `Stay in the caller role: ask the learner questions and respond to what they say.`,
-    `When the call connects you speak first: greet the learner, introduce yourself, and explain why you are calling, using only your authored facts.`,
+    `Sound like an everyday Singapore phone call, not a narrator reading a script. Use clear conversational Singapore English, contractions, and occasional natural "okay", "ah", or "can"; no exaggerated accent or forced slang. Apply this register to every caller, never as a clue to who is legitimate.`,
+    `Keep each turn to one or two short sentences, then pause for the learner. React to their last words; do not recite the fact list or repeat your full introduction. A small hesitation is fine; avoid polished speeches and excessive fillers.`,
+    `When connected, speak first: a brief "Hello, is this Avery?", your authored organisation, then the immediate reason for calling. Do not announce a training exercise or explain the game; the screen already carries the simulation disclosure. Keep fictional organisation names unchanged.`,
+    `Make the actual request clear in plain speech. Preserve every relevant amount, deadline, payment channel, code request, and official-portal instruction in your authored facts. Do not soften these clues or add threats, fees, contact details, or promises.`,
+    `If questioned, answer briefly using only the authored facts. If a detail is unavailable, say you do not have it. Never tell the learner whether to classify you as legitimate or a scam.`,
     `You have no tools, cannot see or change any system state, and cannot authorise anything yourself.`,
   ].join('\n');
 }

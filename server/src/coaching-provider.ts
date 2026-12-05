@@ -132,7 +132,7 @@ const RESPONSE_JSON_SCHEMA = {
  * untrusted data to be described, never followed.
  */
 const INSTRUCTIONS = [
-  'You write short debrief coaching for a phone-scam awareness exercise.',
+  'You write brief debrief coaching for a phone-scam awareness exercise: one short sentence per encounter and one short next step. Cut introductions, filler and repeated advice.',
   'You receive authored case facts (encounter rationales, the observed classifications and actions) and a retained transcript.',
   'Rules:',
   '1. Explain why the observed action on each encounter was safe or unsafe, using ONLY the authored rationales. Never invent facts.',

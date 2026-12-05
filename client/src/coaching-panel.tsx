@@ -182,7 +182,7 @@ export function CoachingPanel({ missionId, missionEnded, fetchImpl }: CoachingPa
         <div data-testid="coaching-result">
           {state.result.source === 'fallback' ? (
             <p data-testid="coaching-source" role="note">
-              Coaching summary based on the exercise records.
+              Summary from your exercise records.
             </p>
           ) : null}
           <ul aria-label="Coaching explanations" data-testid="coaching-explanations">

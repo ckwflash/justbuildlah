@@ -377,6 +377,11 @@ test.describe('live voice round-trip', () => {
       for (const t of texts) {
         expect(t.trim().length, `caption text must be non-empty (got ${JSON.stringify(t)})`).toBeGreaterThan(0);
       }
+      const turnKeys = await captions.locator('li[data-span-id]').evaluateAll(lines =>
+        lines.map(line => `${line.getAttribute('data-span-id')}:${line.querySelector('[data-testid="caption-speaker"]')?.textContent}`));
+      expect(turnKeys.length, 'real captions have provider turn identities').toBeGreaterThan(0);
+      expect(new Set(turnKeys).size, 'one flowing caption line per speaker turn').toBe(turnKeys.length);
+      await expect(captions).not.toContainText('(interim)');
       // Record the exact observed caption text in the report for evidence.
       console.log('[live-voice] exact captions:', JSON.stringify(texts));
 

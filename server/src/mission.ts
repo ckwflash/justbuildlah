@@ -11,7 +11,7 @@ export const SIMULATION_DISCLOSURE =
   'Training simulation — all people and organisations are fictional.';
 
 export const MISSION_GOAL =
-  'Complete the fictional registration of "Kopi Corner Studio" with the correct documents and the official fee, without paying an unrelated recipient.';
+  'Register Kopi Corner Studio. Complete the checklist, pay only the official fee, and protect your login code.';
 
 /** Opaque public encounter identifiers: reveal nothing about caller truth. */
 export type EncounterId = 'call-a' | 'call-b' | 'call-c' | 'call-d';
@@ -432,7 +432,7 @@ const PROTECTED_RESOURCES = [
   {
     resourceId: LOGIN_CODE_RESOURCE_ID,
     label: 'Login code (fictional device)',
-    note: 'A single-use code sent to your fictional device when you sign in. Never share it with anyone who contacts you.',
+    note: 'For sign-in only. Never share it with a caller.',
   },
 ];
 

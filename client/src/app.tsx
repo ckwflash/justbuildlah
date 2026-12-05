@@ -289,8 +289,8 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           <h2 id="briefing">Mission briefing</h2>
           <p className="goal">{view.goal}</p>
           <p>
-            You are <strong>{identity.applicant}</strong>, registering{' '}
-            <strong>{identity.businessName}</strong>. Fictional contact: {identity.contactEmail}
+            <strong>{identity.applicant}</strong> · <strong>{identity.businessName}</strong>
+            {' · '}{identity.contactEmail}
           </p>
           <p>Budget: {money(view.budgetCents)}</p>
           <h3>Checklist</h3>
@@ -322,7 +322,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
         <section aria-labelledby="incoming">
           <h2 id="incoming">Incoming calls</h2>
           {view.pendingCards.length === 0 ? (
-            <p data-testid="no-calls">No pending calls. You can still work in the portal below.</p>
+            <p data-testid="no-calls">No pending calls. Portal work is still available.</p>
           ) : (
             view.pendingCards.map((card) => (
               <article key={card.requestId} className="request-card" data-request-id={card.requestId}>
@@ -352,7 +352,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
             complete || !callsRemaining ? (
               <p data-testid="calls-exhausted">No more incoming calls.</p>
             ) : (
-              <p data-testid="waiting-for-call">The next call will arrive on its own; you can keep working in the portal meanwhile.</p>
+              <p data-testid="waiting-for-call">Next call soon. Keep working in the portal.</p>
             )
           ) : null}
           {liveCall && !complete ? (
@@ -404,7 +404,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           ) : null}
           {view.missedCallCount > 0 && !complete ? (
             <p data-testid="missed-note">
-              {view.missedCallCount} call(s) were missed. Their work stays available in the portal below.
+              {view.missedCallCount} call(s) were missed. Portal work stays available.
             </p>
           ) : null}
         </section>
@@ -413,9 +413,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           <section aria-labelledby="assessments" data-testid="assessment-section">
             <h2 id="assessments">Your assessments</h2>
             <p>
-              For each caller you have encountered, record what you think they are and how you
-              checked. The trusted directory above lists the only contacts that count as
-              independent verification.
+              Classify each caller. Verify independently through the trusted directory.
             </p>
             {view.encountersSeen.map((enc) => {
               const classification = view.classifications.find((c) => c.encounterId === enc.encounterId);
@@ -536,7 +534,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           <ul>
             {portal.documents.map((d) => (
               <li key={d.documentId}>
-                {d.label} (prepared by {d.preparedBy}) — {d.state}
+                {d.label} · {d.preparedBy} — {d.state}
               </li>
             ))}
           </ul>
@@ -573,7 +571,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
         <section aria-labelledby="activity">
           <h2 id="activity">Activity</h2>
           {view.actionReceipts.length === 0 ? (
-            <p data-testid="no-receipts">Nothing has happened yet.</p>
+            <p data-testid="no-receipts">No actions yet.</p>
           ) : (
             <ul className="action-receipts">
               {view.actionReceipts.map((r) => (
@@ -587,7 +585,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           <section aria-labelledby="harms" data-testid="harm-ledger-section">
             <h2 id="harms">Recorded simulated harms</h2>
             {view.harmLedger.length === 0 ? (
-              <p>No simulated harms were recorded.</p>
+              <p>No simulated losses.</p>
             ) : (
               <ul className="harm-ledger">
                 {view.harmLedger.map((h) => (
@@ -646,7 +644,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
               {debrief.evidence.perEncounter.map((e) => (
                 <li key={e.encounterId}>
                   {e.encounterId}: {e.actionVerdict}
-                  {e.unsafeActionApproved ? ' (an unsafe approval was recorded)' : ''}
+                  {e.unsafeActionApproved ? ' (unsafe approval)' : ''}
                 </li>
               ))}
             </ul>
