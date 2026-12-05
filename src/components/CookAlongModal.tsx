@@ -20,12 +20,12 @@ export interface CookAlongModalProps {
 }
 
 const HEAT_STYLES: Readonly<Record<RecipeStep['heatLevel'], { label: string; className: string }>> = {
-  low: { label: 'Low heat', className: 'bg-[#2E5E4E]/12 text-[#2E5E4E]' },
-  'medium-low': { label: 'Medium-low', className: 'bg-[#C98A2C]/15 text-[#8a6117]' },
-  medium: { label: 'Medium heat', className: 'bg-[#C98A2C]/20 text-[#8a6117]' },
-  'medium-high': { label: 'Medium-high', className: 'bg-[#B84A27]/12 text-[#B84A27]' },
-  high: { label: 'High heat', className: 'bg-[#B84A27]/18 text-[#B84A27]' },
-  off: { label: 'Heat off', className: 'bg-[#6B5B4E]/12 text-[#6B5B4E]' },
+  low: { label: 'Low heat', className: 'bg-[#EBF4F0] text-[#245646]' },
+  'medium-low': { label: 'Medium-low', className: 'bg-[#FBF4E6] text-[#854F0B]' },
+  medium: { label: 'Medium heat', className: 'bg-[#FBF4E6] text-[#854F0B]' },
+  'medium-high': { label: 'Medium-high', className: 'bg-[#FBF0EC] text-[#9A3516]' },
+  high: { label: 'High heat', className: 'bg-[#FBF0EC] text-[#9A3516]' },
+  off: { label: 'Heat off', className: 'bg-[#EDF1EC] text-[#534942]' },
 };
 
 /** Gentle 3-note rising chime (A5 → C#6 → E6) via Web Audio API — no mp3. */
@@ -151,13 +151,13 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
 
   if (!step) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAF6EE] p-6">
-        <div className="rounded-xl border border-[#E6DDD0] bg-[#FFFDF9] p-8 text-center">
-          <p className="font-display text-2xl text-[#241C15]">No steps to cook along with.</p>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F6F3] p-6">
+        <div className="rounded-2xl border border-[#DCE2DA] bg-[#FFFFFF] p-8 text-center">
+          <p className="font-display text-2xl text-[#1F1915]">No steps to cook along with.</p>
           <button
             type="button"
             onClick={onClose}
-            className="mt-4 rounded-full bg-[#2E5E4E] px-6 py-2.5 font-bold text-[#FFFDF9]"
+            className="mt-4 rounded-full bg-[#245646] px-6 py-2.5 text-sm font-semibold text-[#FFFFFF]"
           >
             Close
           </button>
@@ -174,7 +174,7 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF6EE] text-[#241C15]"
+      className="fixed inset-0 z-50 overflow-y-auto bg-[#F4F6F3] text-[#1F1915]"
       role="dialog"
       aria-modal="true"
       aria-label={`Cook-along mode: ${recipe.title}`}
@@ -184,24 +184,26 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
         <header className="mb-5">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#B84A27]">
-                Cook-Along Mode · {recipe.cookName}
+              <h1 className="font-display text-balance text-2xl font-semibold text-[#1F1915] sm:text-3xl">
+                {recipe.title}
+              </h1>
+              <p className="mt-1 text-sm text-[#534942]">
+                Cook-Along · {recipe.cookName}
               </p>
-              <h1 className="font-display mt-1 truncate text-2xl font-semibold sm:text-3xl">{recipe.title}</h1>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close cook-along mode (Esc)"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#241C15] bg-[#FFFDF9] text-[#241C15] transition hover:bg-[#E6DDD0]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#DCE2DA] bg-[#FFFFFF] text-[#1F1915] transition-colors hover:bg-[#EDF1EC]"
             >
-              <X size={22} />
+              <X size={20} />
             </button>
           </div>
 
           {/* Segmented step progress */}
           <div className="mt-4 flex items-center gap-3">
-            <span className="shrink-0 font-mono text-sm font-semibold">
+            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-[#1F1915]">
               Step {stepIndex + 1} of {totalSteps}
             </span>
             <div className="flex flex-1 gap-1.5" aria-hidden="true">
@@ -211,12 +213,12 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
                   type="button"
                   title={`Step ${s.stepNumber}: ${s.title}`}
                   onClick={() => setStepIndex(i)}
-                  className={`h-2.5 flex-1 rounded-full transition ${
+                  className={`h-2.5 flex-1 rounded-full transition-colors ${
                     i < stepIndex
-                      ? 'bg-[#2E5E4E]'
+                      ? 'bg-[#245646]'
                       : i === stepIndex
-                        ? 'bg-[#C98A2C]'
-                        : 'bg-[#E6DDD0]'
+                        ? 'bg-[#A83E1D]'
+                        : 'bg-[#DCE2DA]'
                   }`}
                 />
               ))}
@@ -225,9 +227,9 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
         </header>
 
         {/* ------------------------ main stage ------------------------ */}
-        <main className="flex-1">
+        <main className="flex-1 space-y-5">
           {/* Keyframe + step identity */}
-          <div className="overflow-hidden rounded-2xl border-4 border-[#241C15] bg-[#FFFDF9] shadow-[6px_6px_0_#E6DDD0]">
+          <div className="overflow-hidden rounded-2xl border border-[#DCE2DA] bg-[#FFFFFF] divide-y divide-[#DCE2DA]">
             {step.keyframeUrl ? (
               <img
                 src={step.keyframeUrl}
@@ -235,138 +237,142 @@ export function CookAlongModal({ recipe, initialStepIndex = 0, onClose }: CookAl
                 className="max-h-72 w-full object-cover"
               />
             ) : (
-              <div className="flex h-44 w-full items-center justify-center bg-gradient-to-br from-[#E6DDD0] to-[#FAF6EE]">
-                <span className="font-display text-lg italic text-[#6B5B4E]">
+              <div className="flex h-40 w-full items-center justify-center bg-[#EDF1EC] px-6 text-center">
+                <span className="font-display text-lg text-[#534942]">
                   Step {step.stepNumber} · {step.title}
                 </span>
               </div>
             )}
-            <div className="p-5">
+            <div className="p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-2xl font-semibold sm:text-3xl">
+                <h2 className="font-display text-balance text-2xl font-semibold text-[#1F1915] sm:text-3xl">
                   {step.stepNumber}. {step.title}
                 </h2>
-                <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${heat.className}`}>
-                  <Flame size={12} className="mr-1 inline" />
+                <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${heat.className}`}>
+                  <Flame size={13} />
                   {heat.label}
                 </span>
               </div>
               {step.originalQuote && (
-                <blockquote className="mt-3 border-l-4 border-[#C98A2C] pl-3">
-                  <p className="font-display text-base italic text-[#6B5B4E]">
+                <blockquote className="mt-4 border-y border-[#DCE2DA] py-3 max-w-[64ch]">
+                  <p className="font-display text-base text-[#1F1915] text-pretty">
                     &ldquo;{step.originalQuote}&rdquo;
                   </p>
                   {step.englishTranslation && (
-                    <p className="mt-1 text-sm text-[#6B5B4E]">— {step.englishTranslation}</p>
+                    <p className="mt-1 text-sm text-[#534942] text-pretty">{step.englishTranslation}</p>
                   )}
                 </blockquote>
               )}
-            </div>
-          </div>
 
-          {/* Calibrated instruction — big & readable from the stove */}
-          <p className="mt-5 text-xl font-semibold leading-relaxed sm:text-2xl">
-            {step.calibratedInstruction}
-          </p>
+              {/* Calibrated instruction — big & readable from the stove */}
+              <p className="mt-5 max-w-[62ch] text-xl font-semibold leading-relaxed text-[#1F1915] text-pretty sm:text-2xl">
+                {step.calibratedInstruction}
+              </p>
+            </div>
 
-          {/* Sensory cue cards */}
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#E6DDD0] bg-[#FFFDF9] p-4">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#2E5E4E]">
-                <Eye size={14} /> See
-              </p>
-              <p className="mt-1.5 text-sm leading-snug">{step.sensoryCues.visual}</p>
+            {/* Sensory cues — flat hairline columns, zero nested cards */}
+            <div className="grid grid-cols-1 divide-y divide-[#DCE2DA] bg-[#F8FAF7] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#245646]">
+                  <Eye size={14} /> See
+                </p>
+                <p className="mt-1.5 text-sm leading-snug text-[#1F1915] text-pretty">{step.sensoryCues.visual}</p>
+              </div>
+              <div className="p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#9A3516]">
+                  <Headphones size={14} /> Hear
+                </p>
+                <p className="mt-1.5 text-sm leading-snug text-[#1F1915] text-pretty">{step.sensoryCues.audio}</p>
+              </div>
+              <div className="p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#854F0B]">
+                  <Wind size={14} /> Aroma &amp; texture
+                </p>
+                <p className="mt-1.5 text-sm leading-snug text-[#1F1915] text-pretty">{step.sensoryCues.aromaOrTexture}</p>
+              </div>
             </div>
-            <div className="rounded-xl border border-[#E6DDD0] bg-[#FFFDF9] p-4">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#B84A27]">
-                <Headphones size={14} /> Hear
-              </p>
-              <p className="mt-1.5 text-sm leading-snug">{step.sensoryCues.audio}</p>
-            </div>
-            <div className="rounded-xl border border-[#E6DDD0] bg-[#FFFDF9] p-4">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#C98A2C]">
-                <Wind size={14} /> Smell &amp; Texture
-              </p>
-              <p className="mt-1.5 text-sm leading-snug">{step.sensoryCues.aromaOrTexture}</p>
-            </div>
-          </div>
 
-          {/* Calibrated countdown timer */}
-          <div
-            className={`mt-5 rounded-2xl border-2 p-5 text-center transition ${
-              stepReady ? 'border-[#2E5E4E] bg-[#2E5E4E] text-[#FFFDF9]' : 'border-[#E6DDD0] bg-[#FFFDF9]'
-            }`}
-          >
-            <p className={`text-xs font-bold uppercase tracking-[0.16em] ${stepReady ? 'text-[#FFFDF9]' : 'text-[#6B5B4E]'}`}>
-              {stepReady ? '✦ Step Ready! ✦' : 'Calibrated Timer'}
-            </p>
-            <p className={`font-mono mt-1 text-6xl font-bold tabular-nums sm:text-7xl ${timerDone && !stepReady ? 'text-[#B84A27]' : ''}`}>
-              {timerDisplay}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={toggleTimer}
-                className={`rounded-full px-8 py-3 text-lg font-bold transition ${
-                  stepReady
-                    ? 'bg-[#FFFDF9] text-[#2E5E4E]'
-                    : running
-                      ? 'bg-[#B84A27] text-[#FFFDF9] hover:bg-[#9c3e20]'
-                      : 'bg-[#2E5E4E] text-[#FFFDF9] hover:bg-[#24493d]'
+            {/* Calibrated countdown timer */}
+            <div
+              className={`p-5 text-center transition-colors sm:p-6 ${
+                stepReady ? 'bg-[#245646] text-[#FFFFFF]' : 'bg-[#FFFFFF] text-[#1F1915]'
+              }`}
+            >
+              <p className={`text-xs font-semibold tracking-wide ${stepReady ? 'text-[#FFFFFF]' : 'text-[#534942]'}`}>
+                {stepReady ? 'Step ready' : 'Calibrated timer'}
+              </p>
+              <p
+                className={`font-mono mt-1 text-6xl font-semibold tabular-nums sm:text-7xl ${
+                  timerDone && !stepReady ? 'text-[#A83E1D]' : ''
                 }`}
               >
-                {running ? 'Pause' : remainingSec < step.durationSec ? 'Resume' : 'Start'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStepReady(false);
-                  setRemainingSec((r) => r + 15);
-                }}
-                className="rounded-full border-2 border-[#241C15] bg-[#FFFDF9] px-5 py-3 font-mono font-bold text-[#241C15] transition hover:bg-[#E6DDD0]"
-              >
-                +15s
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRunning(false);
-                  setStepReady(false);
-                  setRemainingSec(step.durationSec);
-                }}
-                className="rounded-full border-2 border-[#241C15] bg-[#FFFDF9] px-5 py-3 font-bold text-[#241C15] transition hover:bg-[#E6DDD0]"
-              >
-                Reset
-              </button>
+                {timerDisplay}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={toggleTimer}
+                  className={`min-h-[44px] rounded-full px-8 py-2.5 text-base font-semibold transition-colors ${
+                    stepReady
+                      ? 'bg-[#FFFFFF] text-[#245646]'
+                      : running
+                        ? 'bg-[#A83E1D] text-[#FFFFFF] hover:bg-[#8E3317]'
+                        : 'bg-[#245646] text-[#FFFFFF] hover:bg-[#1C4538]'
+                  }`}
+                >
+                  {running ? 'Pause' : remainingSec < step.durationSec ? 'Resume' : 'Start'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStepReady(false);
+                    setRemainingSec((r) => r + 15);
+                  }}
+                  className="min-h-[44px] rounded-full border border-[#DCE2DA] bg-[#FFFFFF] px-5 py-2.5 font-mono text-sm font-semibold tabular-nums text-[#1F1915] transition-colors hover:bg-[#EDF1EC]"
+                >
+                  +15s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRunning(false);
+                    setStepReady(false);
+                    setRemainingSec(step.durationSec);
+                  }}
+                  className="min-h-[44px] rounded-full border border-[#DCE2DA] bg-[#FFFFFF] px-5 py-2.5 text-sm font-semibold text-[#1F1915] transition-colors hover:bg-[#EDF1EC]"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Original voice + multilingual Gemini Audio */}
-          <div className="mt-5">
-            <DialectAudioPlayer step={step} videoUrl={recipe.videoUrl} cookName={recipe.cookName} />
+            {/* Original voice + multilingual Gemini Audio */}
+            <div className="px-5 pb-5 sm:px-6">
+              <DialectAudioPlayer step={step} videoUrl={recipe.videoUrl} cookName={recipe.cookName} />
+            </div>
           </div>
         </main>
 
         {/* ------------------------ bottom nav ------------------------ */}
-        <footer className="sticky bottom-0 mt-6 flex gap-3 border-t border-[#E6DDD0] bg-[#FAF6EE]/95 py-4 backdrop-blur">
+        <footer className="sticky bottom-0 mt-6 flex gap-3 border-t border-[#DCE2DA] bg-[#F4F6F3]/95 py-4 backdrop-blur-sm">
           <button
             type="button"
             onClick={goPrev}
             disabled={stepIndex === 0}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#241C15] bg-[#FFFDF9] px-4 py-3.5 text-base font-bold text-[#241C15] transition hover:bg-[#E6DDD0] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border border-[#DCE2DA] bg-[#FFFFFF] px-4 py-3 text-base font-semibold text-[#1F1915] transition-colors hover:bg-[#EDF1EC] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronLeft size={20} /> Previous Step
           </button>
           <button
             type="button"
             onClick={isLastStep ? onClose : goNext}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#B84A27] px-4 py-3.5 text-base font-bold text-[#FFFDF9] transition hover:bg-[#9c3e20]"
+            className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-[#A83E1D] px-4 py-3 text-base font-semibold text-[#FFFFFF] transition-colors hover:bg-[#8E3317]"
           >
-            {isLastStep ? 'Finish Cooking!' : 'Next Step'}
+            {isLastStep ? 'Finish Cooking' : 'Next Step'}
             {!isLastStep && <ChevronRight size={20} />}
           </button>
         </footer>
-        <p className="pb-4 pt-2 text-center text-[11px] text-[#6B5B4E]">
+        <p className="pb-4 pt-2 text-center text-xs text-[#534942]">
           Keyboard: ← → steps · Space timer · Esc close
         </p>
       </div>

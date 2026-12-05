@@ -29,13 +29,13 @@ export default function Header({
     ? health.hasGeminiApiKey
       ? {
           label: `Gemini 4 Live · ${health.configuredModel}`,
-          className: 'border-jade/30 bg-jade/10 text-jade',
-          dot: 'bg-jade',
+          className: 'border-[#BBD4C9] bg-[#EBF4F0] text-[#245646]',
+          dot: 'bg-[#245646]',
         }
       : {
           label: 'Demo Showcase Mode · Add GEMINI_API_KEY',
-          className: 'border-turmeric/40 bg-turmeric/10 text-turmeric',
-          dot: 'bg-turmeric',
+          className: 'border-[#E4CCA0] bg-[#FBF4E6] text-[#854F0B]',
+          dot: 'bg-[#854F0B]',
         }
     : {
         label: 'Checking the kitchen…',
@@ -45,24 +45,24 @@ export default function Header({
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-linen bg-parchment/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6">
+      <div className="mx-auto flex max-w-6xl min-w-0 flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6">
         {/* Masthead */}
         <button
           type="button"
           onClick={onBackToStudio}
-          className="group flex items-center gap-3 text-left"
+          className="group flex min-w-0 items-center gap-3 text-left"
         >
           <span
             aria-hidden
-            className="font-display flex h-10 w-10 items-center justify-center rounded-md bg-terracotta text-xl font-semibold text-[#FFFDF9] shadow-sm transition-transform group-hover:-rotate-3"
+            className="font-display flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#A83E1D] text-xl font-semibold text-[#FFFDF9] shadow-sm transition-transform group-hover:-rotate-3"
           >
             估
           </span>
-          <span>
-            <span className="font-display block text-xl font-semibold leading-tight text-ink">
+          <span className="min-w-0">
+            <span className="font-display block truncate text-xl font-semibold leading-tight text-ink">
               Agak-Agak
             </span>
-            <span className="block text-[11px] uppercase tracking-[0.18em] text-ink-soft">
+            <span className="block truncate text-xs uppercase tracking-[0.18em] text-ink-soft">
               Family Recipe Preserver
             </span>
           </span>
@@ -70,19 +70,19 @@ export default function Header({
 
         {/* Gemini status pill */}
         <span
-          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] ${statusPill.className}`}
+          className={`inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border px-3 py-2 font-mono text-xs ${statusPill.className}`}
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${statusPill.dot}`} />
-          {statusPill.label}
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusPill.dot}`} />
+          <span className="truncate">{statusPill.label}</span>
         </span>
 
         {/* Recipe nav chrome */}
         {viewingRecipe && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onBackToStudio}
-              className="inline-flex items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-1.5 text-sm text-ink transition-colors hover:border-ink-soft/40 hover:bg-parchment"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-2 text-sm text-ink transition-colors hover:border-ink-soft/40 hover:bg-parchment"
             >
               <ArrowLeft size={15} aria-hidden />
               Back to Kitchen Studio
@@ -90,7 +90,7 @@ export default function Header({
             <button
               type="button"
               onClick={() => void copyShareLink()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-1.5 text-sm text-ink transition-colors hover:border-jade/40 hover:bg-jade/5"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-2 text-sm text-ink transition-colors hover:border-jade/40 hover:bg-jade/5"
             >
               {copied ? (
                 <Check size={15} className="text-jade" aria-hidden />
@@ -102,7 +102,7 @@ export default function Header({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-1.5 text-sm text-ink transition-colors hover:border-terracotta/40 hover:bg-terracotta/5"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-linen bg-card px-3.5 py-2 text-sm text-ink transition-colors hover:border-terracotta/40 hover:bg-terracotta/5"
             >
               <Printer size={15} aria-hidden />
               Print Heirloom Card

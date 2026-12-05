@@ -5,33 +5,42 @@
 /* ------------------------------------------------------------------ */
 
 @theme {
-  --color-parchment: #faf6ee;
-  --color-card: #fffdf9;
-  --color-linen: #e6ddd0;
-  --color-ink: #241c15;
-  --color-ink-soft: #6b5b4e;
-  --color-terracotta: #b84a27;
-  --color-jade: #2e5e4e;
+  --color-parchment: #f4f6f3;
+  --color-card: #ffffff;
+  --color-subtle: #edf1ec;
+  --color-linen: #dce2da;
+  --color-ink: #1f1915;
+  --color-ink-soft: #534942;
+  --color-terracotta: #a83e1d;
+  --color-terracotta-ink: #9a3516;
+  --color-jade: #245646;
   --color-turmeric: #c98a2c;
+  --color-turmeric-ink: #854f0b;
 
   --font-display: "Fraunces", "Georgia", serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Source Sans 3", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 :root {
-  --bg-parchment: #faf6ee;
-  --bg-card: #fffdf9;
-  --border-linen: #e6ddd0;
-  --ink-primary: #241c15;
-  --ink-secondary: #6b5b4e;
-  --accent-terracotta: #b84a27;
-  --accent-jade: #2e5e4e;
+  --bg-parchment: #f4f6f3;
+  --bg-card: #ffffff;
+  --bg-subtle: #edf1ec;
+  --border-linen: #dce2da;
+  --ink-primary: #1f1915;
+  --ink-secondary: #534942;
+  --accent-terracotta: #a83e1d;
+  --accent-terracotta-ink: #9a3516;
+  --accent-jade: #245646;
   --accent-turmeric: #c98a2c;
+  --accent-turmeric-ink: #854f0b;
+  --font-sans: "Source Sans 3", system-ui, -apple-system, sans-serif;
 }
 
 html {
   background-color: var(--bg-parchment);
+  scrollbar-color: #c7d0c5 #f4f6f3;
+  scrollbar-width: thin;
 }
 
 body {
@@ -54,6 +63,59 @@ body {
 
 .font-mono {
   font-family: var(--font-mono);
+}
+
+/* ------------------------------------------------------------------ */
+/* Browser surfaces — palette-themed selection, caret, focus, motion   */
+/* ------------------------------------------------------------------ */
+
+::selection {
+  background-color: #f4ddd3;
+  color: #1f1915;
+}
+
+input,
+textarea {
+  caret-color: #a83e1d;
+}
+
+:focus-visible {
+  outline: 2px solid #245646;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Respect reduced motion gracefully: quiet the ambient pulse & smooth
+   scrolling, but keep spinners/transition feedback so state stays legible. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-pulse,
+  .animate-ping {
+    animation: none;
+  }
+
+  /* Spinners slow to a calm rotation instead of vanishing */
+  .animate-spin {
+    animation-duration: 3s;
+  }
+
+  /* Hover/focus color feedback still applies, just instantly */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ------------------------------------------------------------------ */

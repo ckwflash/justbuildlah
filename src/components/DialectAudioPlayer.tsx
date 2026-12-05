@@ -5,6 +5,9 @@
  * live [startSec, endSec] segment of the attached video), and offers an
  * instant multilingual Gemini Audio readout (EN / 中文 / Melayu / Singlish)
  * with per-step language caching and a seamless browser-voice fallback.
+ *
+ * Rendered as a FLAT audio strip: it sits inside recipe/step containers, so it
+ * adds no bordered card of its own (single elevation layer rule).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
@@ -265,17 +268,15 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
 
   /* ------------------------------ render ---------------------------- */
 
-  const pad = compact ? 'px-3 py-2.5' : 'px-4 py-3.5';
+  // Flat strip: no card border, no inner bordered boxes. `compact` only
+  // tightens the vertical rhythm for the tightest split-view columns.
+  const pad = compact ? 'mt-3 pt-3' : 'mt-4 pt-4';
   const segSpan = Math.max(0.1, step.endSec - step.startSec);
   const segProgress = Math.min(100, Math.max(0, ((segTime - step.startSec) / segSpan) * 100));
   const clipProgress = clipDuration > 0 ? Math.min(100, (clipTime / clipDuration) * 100) : 0;
-  const highlightReadout = !hasClip && !hasVideoSegment;
 
   return (
-    <div
-      className={`rounded-xl border border-[#E6DDD0] bg-[#FFFDF9] ${pad} shadow-sm`}
-      data-testid="dialect-audio-player"
-    >
+    <div className={`border-t border-linen ${pad} space-y-3`} data-testid="dialect-audio-player">
       {/* ---- Original voice clip / video segment ---- */}
       <div className="flex items-center gap-3">
         {hasClip ? (
@@ -294,23 +295,23 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
               type="button"
               onClick={toggleClip}
               aria-label={clipPlaying ? 'Pause original voice clip' : 'Play original voice clip'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2E5E4E] text-[#FFFDF9] transition hover:bg-[#24493d]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#245646] text-[#FFFFFF] transition hover:bg-[#1C4436]"
             >
               {clipPlaying ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
             </button>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-[#241C15]">
-                  <Waves size={13} className="text-[#2E5E4E]" />
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[#1F1915]">
+                  <Waves size={14} className="shrink-0 text-[#245646]" />
                   {cookName}&rsquo;s original voice
                 </span>
-                <span className="shrink-0 font-mono text-[11px] text-[#6B5B4E]">
+                <span className="shrink-0 font-mono text-xs tabular-nums text-[#534942]">
                   {shortTime(step.startSec)} &ndash; {shortTime(step.endSec)}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-[#E6DDD0]">
+              <div className="h-1.5 overflow-hidden rounded-full bg-[#DCE2DA]">
                 <div
-                  className="h-full rounded-full bg-[#2E5E4E] transition-[width] duration-150"
+                  className="h-full rounded-full bg-[#245646] transition-[width] duration-150"
                   style={{ width: `${clipProgress}%` }}
                 />
               </div>
@@ -331,47 +332,53 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
               type="button"
               onClick={toggleSegment}
               aria-label={segPlaying ? 'Pause step voice' : 'Play step voice from video'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2E5E4E] text-[#FFFDF9] transition hover:bg-[#24493d]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#245646] text-[#FFFFFF] transition hover:bg-[#1C4436]"
             >
               {segPlaying ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
             </button>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-[#241C15]">
-                  <Waves size={13} className="text-[#2E5E4E]" />
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[#1F1915]">
+                  <Waves size={14} className="shrink-0 text-[#245646]" />
                   Voice from {cookName}&rsquo;s video
                 </span>
-                <span className="shrink-0 font-mono text-[11px] text-[#6B5B4E]">
+                <span className="shrink-0 font-mono text-xs tabular-nums text-[#534942]">
                   {shortTime(segTime)} / {shortTime(step.endSec)}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-[#E6DDD0]">
+              <div className="h-1.5 overflow-hidden rounded-full bg-[#DCE2DA]">
                 <div
-                  className="h-full rounded-full bg-[#2E5E4E] transition-[width] duration-150"
+                  className="h-full rounded-full bg-[#245646] transition-[width] duration-150"
                   style={{ width: `${segProgress}%` }}
                 />
               </div>
             </div>
           </>
         ) : (
-          <div className="flex items-center gap-2.5 rounded-lg border border-dashed border-[#C98A2C]/50 bg-[#FAF6EE] px-3 py-2">
-            <Radio size={15} className="shrink-0 text-[#C98A2C]" />
-            <p className="text-xs leading-snug text-[#6B5B4E]">
-              <span className="font-semibold text-[#B84A27]">Archival voice note.</span> Original voice
-              clip attaches when you upload a video &mdash; try the multilingual readout below.
+          // Quiet flat band instead of a bordered archival-voice box.
+          <div className="flex w-full items-start gap-2.5 rounded-lg bg-[#EDF1EC] px-3 py-2">
+            <Radio size={15} className="mt-0.5 shrink-0 text-[#854F0B]" />
+            <p className="min-w-0 max-w-[68ch] text-pretty text-xs leading-snug text-[#534942]">
+              <span className="font-semibold text-[#854F0B]">Archival voice note.</span>{' '}
+              The original voice clip attaches when you upload a video. Try the
+              multilingual readout below.
             </p>
           </div>
         )}
       </div>
 
       {/* ---- Gemini multilingual audio readout ---- */}
-      <div className="mt-3 border-t border-[#E6DDD0] pt-3">
+      <div className="border-t border-linen pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#6B5B4E]">
-            <Languages size={12} className="text-[#2E5E4E]" />
+          <span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-[#534942]">
+            <Languages size={13} className="text-[#245646]" aria-hidden />
             Gemini readout
           </span>
-          <div className="flex overflow-hidden rounded-full border border-[#E6DDD0]" role="radiogroup" aria-label="Readout language">
+          <div
+            className="flex flex-wrap gap-1 rounded-full bg-[#EDF1EC] p-1"
+            role="radiogroup"
+            aria-label="Readout language"
+          >
             {LANGUAGE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -379,10 +386,10 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
                 role="radio"
                 aria-checked={language === opt.id}
                 onClick={() => setLanguage(opt.id)}
-                className={`px-2.5 py-1 text-[11px] font-semibold transition ${
+                className={`min-h-[32px] rounded-full px-2.5 text-xs font-semibold transition ${
                   language === opt.id
-                    ? 'bg-[#2E5E4E] text-[#FFFDF9]'
-                    : 'bg-[#FFFDF9] text-[#6B5B4E] hover:bg-[#FAF6EE]'
+                    ? 'bg-[#245646] text-[#FFFFFF]'
+                    : 'text-[#534942] hover:text-[#1F1915]'
                 }`}
               >
                 {opt.label}
@@ -393,12 +400,10 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
             type="button"
             onClick={() => void handleReadout()}
             disabled={ttsPhase === 'loading'}
-            className={`ml-auto flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-60 ${
+            className={`ml-auto flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition disabled:opacity-60 ${
               ttsPhase === 'playing'
-                ? 'bg-[#B84A27] text-[#FFFDF9] hover:bg-[#9c3e20]'
-                : highlightReadout
-                  ? 'bg-[#2E5E4E] text-[#FFFDF9] ring-2 ring-[#C98A2C] ring-offset-1 ring-offset-[#FFFDF9]'
-                  : 'bg-[#2E5E4E] text-[#FFFDF9] hover:bg-[#24493d]'
+                ? 'bg-[#A83E1D] text-[#FFFFFF] hover:bg-[#8F3417]'
+                : 'bg-[#245646] text-[#FFFFFF] hover:bg-[#1C4436]'
             }`}
           >
             {ttsPhase === 'loading' ? (
@@ -417,22 +422,23 @@ export function DialectAudioPlayer(props: DialectAudioPlayerProps): JSX.Element 
         </div>
 
         {browserFallback && ttsPhase === 'playing' && (
-          <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#C98A2C]/15 px-2 py-0.5 text-[10px] font-semibold text-[#8a6117]">
-            <Radio size={10} />
+          <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FBF4E6] px-2.5 py-1 text-xs font-semibold text-[#854F0B]">
+            <Radio size={12} />
             Browser Voice Fallback
           </span>
         )}
         {translatedText && (
-          <p className="mt-2 rounded-lg bg-[#FAF6EE] px-3 py-2 font-display text-xs italic leading-relaxed text-[#6B5B4E]">
+          <p className="mt-2 max-w-[68ch] rounded-lg bg-[#F8FAF7] px-3 py-2 font-display text-xs italic leading-relaxed text-pretty text-[#534942]">
             &ldquo;{translatedText}&rdquo;
           </p>
         )}
         {ttsError && (
-          <p className="mt-2 text-[11px] font-medium text-[#B84A27]">{ttsError}</p>
+          <p className="max-w-[68ch] text-pretty text-xs font-medium text-[#9A3516]">{ttsError}</p>
         )}
-        <p className="mt-1.5 text-[10px] text-[#6B5B4E]/80">
-          Calibrated narration for step {step.stepNumber} ({formatTimestamp(step.durationSec)} calibrated
-          step) — narrated by Gemini Audio in {LANGUAGE_OPTIONS.find((l) => l.id === language)?.label}.
+        <p className="max-w-[68ch] text-pretty text-xs text-[#534942]">
+          Calibrated narration for step {step.stepNumber} ({formatTimestamp(step.durationSec)}{' '}
+          calibrated step), narrated by Gemini Audio in{' '}
+          {LANGUAGE_OPTIONS.find((l) => l.id === language)?.label}.
         </p>
       </div>
     </div>

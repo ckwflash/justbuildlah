@@ -286,16 +286,12 @@ export default function CaptureStudio({
     mode === 'youtube' ? Boolean(youtubeVideoId) : Boolean(videoFile);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto max-w-6xl min-w-0 max-w-full overflow-hidden px-4 pb-16 sm:px-6">
       {/* Editorial hero */}
-      <section className="py-10 text-center sm:py-14">
-        <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-terracotta">
-         估 · Heirloom Kitchen Archive
-        </p>
-        <h1 className="font-display mx-auto mt-4 max-w-3xl text-4xl font-semibold leading-tight text-ink sm:text-5xl">
-          Preserve how they actually cook —{' '}
-          <span className="italic text-terracotta">before the feel is
-          forgotten.</span>
+      <section className="min-w-0 max-w-full py-10 text-center sm:py-14">
+        <h1 className="font-display mx-auto max-w-3xl text-balance text-4xl font-semibold leading-tight text-ink sm:text-5xl">
+          Preserve how they actually cook,{' '}
+          <span className="text-[#9A3516]">before the feel is forgotten.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
           Record or upload a short kitchen video. Gemini 4 watches the hands,
@@ -304,34 +300,53 @@ export default function CaptureStudio({
         </p>
       </section>
 
-      <div className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid min-w-0 max-w-full grid-cols-1 gap-8 lg:grid-cols-12">
         {/* ---------------- Capture & Calibrate Studio ---------------- */}
-        <section className="rounded-2xl border border-linen bg-card p-6 shadow-sm sm:p-8">
+        <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-linen bg-card p-6 shadow-sm sm:p-8 lg:col-span-7">
           <h2 className="font-display text-xl font-semibold text-ink">
             Capture &amp; Calibrate Studio
           </h2>
 
-          {/* Mode toggle */}
-          <div className="mt-4 inline-flex rounded-full border border-linen bg-parchment p-1">
+          {/* Mode toggle — full-width segmented bar, zero overflow at 390px */}
+          <div className="mt-4 grid w-full grid-cols-3 gap-1 rounded-xl bg-[#EDF1EC] p-1">
             {(
               [
-                { id: 'upload', label: 'Upload Phone Video', icon: Upload },
-                { id: 'record', label: 'Record Live Camera', icon: Camera },
-                { id: 'youtube', label: 'Paste YouTube URL', icon: Youtube },
+                {
+                  id: 'upload',
+                  short: 'Upload',
+                  full: 'Upload Video',
+                  icon: Upload,
+                },
+                {
+                  id: 'record',
+                  short: 'Record',
+                  full: 'Record Live',
+                  icon: Camera,
+                },
+                {
+                  id: 'youtube',
+                  short: 'YouTube',
+                  full: 'YouTube URL',
+                  icon: Youtube,
+                },
               ] as const
-            ).map(({ id, label, icon: Icon }) => (
+            ).map(({ id, short, full, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setMode(id)}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm transition-colors ${
+                aria-pressed={mode === id}
+                className={`inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-xs transition-colors sm:text-sm ${
                   mode === id
-                    ? 'bg-ink text-parchment shadow-sm'
+                    ? 'bg-card font-medium text-ink shadow-sm'
                     : 'text-ink-soft hover:text-ink'
                 }`}
               >
-                <Icon size={15} aria-hidden />
-                {label}
+                <Icon size={15} aria-hidden className="shrink-0" />
+                <span className="truncate">
+                  <span className="sm:hidden">{short}</span>
+                  <span className="hidden sm:inline">{full}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -341,7 +356,7 @@ export default function CaptureStudio({
               /* -------- Paste YouTube URL mode -------- */
               <div className="space-y-4">
                 <label className="block">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-soft">
+                  <span className="text-xs font-medium uppercase tracking-[0.14em] text-ink-soft">
                     YouTube Link
                   </span>
                   <input
@@ -350,7 +365,7 @@ export default function CaptureStudio({
                     value={youtubeUrl}
                     onChange={(e) => setYoutubeUrl(e.target.value)}
                     placeholder="https://www.youtube.com/watch?v=... or youtube.com/shorts/..."
-                    className="mt-1 w-full rounded-lg border border-linen bg-parchment/50 px-3 py-2.5 text-sm text-ink placeholder:text-ink-soft/50 focus:border-jade/50 focus:outline-none"
+                    className="mt-1 w-full min-w-0 rounded-lg border border-linen bg-[#F8FAF7] px-3 py-2.5 text-sm text-ink placeholder:text-[#665C54] focus:border-jade/50 focus:outline-none"
                   />
                 </label>
 
@@ -362,14 +377,14 @@ export default function CaptureStudio({
                       className="aspect-video w-full object-cover"
                     />
                     <figcaption className="flex items-center justify-between gap-2 bg-card px-3 py-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-soft">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-soft">
                         <Play size={12} className="text-terracotta" aria-hidden />
                         video id {youtubeVideoId}
                       </span>
                       <button
                         type="button"
                         onClick={() => setYoutubeUrl('')}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-linen px-3 py-1 text-[11px] text-ink-soft transition-colors hover:border-terracotta/40 hover:text-terracotta"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-linen px-3 py-1.5 text-xs text-ink-soft transition-colors hover:border-terracotta/40 hover:text-terracotta"
                       >
                         <RotateCcw size={12} aria-hidden />
                         Clear
@@ -377,7 +392,7 @@ export default function CaptureStudio({
                     </figcaption>
                   </figure>
                 ) : (
-                  <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-linen bg-parchment/60 px-6 py-12 text-center">
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-linen bg-[#F8FAF7] px-6 py-12 text-center">
                     <Youtube size={32} className="text-terracotta" aria-hidden />
                     <p className="font-display mt-4 text-lg text-ink">
                       Paste a clip they already filmed
@@ -401,13 +416,13 @@ export default function CaptureStudio({
                       setDishHint(SAMPLE_YOUTUBE_CLIP.dishHint);
                       setLanguageHint(SAMPLE_YOUTUBE_CLIP.languageHint);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-turmeric/40 bg-turmeric/8 px-3.5 py-1.5 text-xs text-turmeric transition-colors hover:bg-turmeric/15"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E4CCA0] bg-[#FBF4E6] px-3.5 py-2 text-xs font-medium text-[#854F0B] transition-colors hover:bg-[#F6EBD6]"
                   >
                     <Sparkles size={13} aria-hidden />
                     Load Sample SG Cooking Clip
                   </button>
                   {youtubeUrl.trim().length > 0 && !youtubeVideoId && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-soft">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
                       <Link2 size={12} aria-hidden />
                       Waiting for a valid YouTube link…
                     </span>
@@ -430,7 +445,7 @@ export default function CaptureStudio({
                     <button
                       type="button"
                       onClick={() => setVideo(null, null)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-linen px-3 py-1 text-xs text-ink-soft hover:border-terracotta/40 hover:text-terracotta"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-linen px-3 py-1.5 text-xs text-ink-soft hover:border-terracotta/40 hover:text-terracotta"
                     >
                       <RotateCcw size={13} aria-hidden />
                       Choose another video
@@ -445,21 +460,20 @@ export default function CaptureStudio({
                   }}
                   onDragLeave={() => setDragActive(false)}
                   onDrop={onDrop}
-                  className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+                  className={`flex min-w-0 flex-col items-center justify-center rounded-xl px-6 py-12 text-center transition-colors ${
                     dragActive
-                      ? 'border-terracotta bg-terracotta/5'
-                      : 'border-linen bg-parchment/60'
+                      ? 'outline-2 outline-dashed outline-terracotta bg-terracotta/5'
+                      : 'bg-[#F8FAF7]'
                   }`}
                 >
                   <Film size={32} className="text-terracotta" aria-hidden />
                   <p className="font-display mt-4 text-lg text-ink">
                     Drag in a kitchen video
                   </p>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    .mp4, .mov or .webm — 15s to 2 min of them cooking &amp;
-                    talking is perfect.
+                  <p className="mt-1 text-pretty text-sm text-ink-soft">
+                    .mp4, .mov, or .webm · 15s to 2 min of cooking &amp; talking
                   </p>
-                  <label className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full bg-ink px-5 py-2 text-sm text-parchment transition-colors hover:bg-ink/85">
+                  <label className="mt-5 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full bg-ink px-5 py-2 text-sm text-parchment transition-colors hover:bg-ink/85">
                     <Upload size={15} aria-hidden />
                     Browse files
                     <input
@@ -528,7 +542,7 @@ export default function CaptureStudio({
                       )}
                     </div>
                     {cameraError && (
-                      <p className="flex items-start gap-2 rounded-lg border border-turmeric/40 bg-turmeric/10 px-3 py-2 text-sm text-turmeric">
+                      <p className="flex items-start gap-2 rounded-lg bg-[#FBF4E6] px-3 py-2 text-sm text-[#854F0B]">
                         <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
                         {cameraError}
                       </p>
@@ -584,8 +598,8 @@ export default function CaptureStudio({
                 },
               ] as const
             ).map((field) => (
-              <label key={field.label} className="block">
-                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-soft">
+              <label key={field.label} className="block min-w-0">
+                <span className="text-xs font-medium uppercase tracking-[0.14em] text-ink-soft">
                   {field.label}
                 </span>
                 <input
@@ -593,7 +607,7 @@ export default function CaptureStudio({
                   value={field.value}
                   onChange={(e) => field.set(e.target.value)}
                   placeholder={field.placeholder}
-                  className="mt-1 w-full rounded-lg border border-linen bg-parchment/50 px-3 py-2 text-sm text-ink placeholder:text-ink-soft/50 focus:border-jade/50 focus:outline-none"
+                  className="mt-1 w-full min-w-0 rounded-lg border border-linen bg-[#F8FAF7] px-3 py-2 text-sm text-ink placeholder:text-[#665C54] focus:border-jade/50 focus:outline-none"
                 />
               </label>
             ))}
@@ -620,8 +634,8 @@ export default function CaptureStudio({
 
           {/* Pipeline progress panel */}
           {analyzing && (
-            <div className="mt-6 rounded-xl border border-jade/25 bg-jade/5 p-5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-jade">
+            <div className="mt-6 rounded-xl bg-[#EBF4F0] p-5">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-jade">
                 Multimodal Calibration Pipeline
               </p>
               <ol className="mt-4 space-y-3">
@@ -631,12 +645,12 @@ export default function CaptureStudio({
                   return (
                     <li key={label} className="flex items-start gap-3">
                       <span
-                        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] transition-colors ${
+                        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-xs transition-colors ${
                           done
                             ? 'border-jade bg-jade text-[#FFFDF9]'
                             : active
                               ? 'border-jade text-jade'
-                              : 'border-linen text-ink-soft/50'
+                              : 'border-linen text-ink-soft'
                         }`}
                       >
                         {done ? '✓' : i + 1}
@@ -647,7 +661,7 @@ export default function CaptureStudio({
                             ? 'font-medium text-ink'
                             : done
                               ? 'text-jade'
-                              : 'text-ink-soft/60'
+                              : 'text-ink-soft'
                         }`}
                       >
                         {label}
@@ -666,7 +680,7 @@ export default function CaptureStudio({
           {analysisError && (
             <div
               role="alert"
-              className="mt-6 rounded-xl border border-terracotta/35 bg-terracotta/8 p-4"
+              className="mt-6 rounded-xl bg-[#FBF0EC] p-4"
             >
               <p className="flex items-start gap-2 text-sm font-medium text-terracotta">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
@@ -681,22 +695,23 @@ export default function CaptureStudio({
         </section>
 
         {/* ---------------- Heirloom Recipe Archive ---------------- */}
-        <aside>
-          <div className="flex items-baseline justify-between">
+        <aside className="min-w-0 max-w-full lg:col-span-5">
+          <div className="flex items-baseline justify-between gap-2">
             <h2 className="font-display text-xl font-semibold text-ink">
               Heirloom Recipe Archive
             </h2>
-            <span className="font-mono text-xs text-ink-soft">
+            <span className="shrink-0 font-mono text-xs text-ink-soft">
               {recipes.length} recipes
             </span>
           </div>
           <p className="mt-1 text-sm text-ink-soft">
-            1-click instant demos — click any card to open its living recipe.
+            Open any preserved recipe card in one click.
           </p>
 
-          <div className="mt-5 space-y-4">
+          {/* Single unified archive container — no nested cards */}
+          <div className="mt-5 divide-y divide-linen overflow-hidden rounded-2xl border border-linen bg-card">
             {recipes.length === 0 && (
-              <p className="rounded-xl border border-dashed border-linen bg-parchment/60 p-6 text-center text-sm text-ink-soft">
+              <p className="p-6 text-center text-sm text-ink-soft">
                 Loading the family archive…
               </p>
             )}
@@ -705,45 +720,43 @@ export default function CaptureStudio({
                 key={recipe.id}
                 type="button"
                 onClick={() => onOpenRecipe(recipe.id)}
-                className="group block w-full rounded-xl border border-linen bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-terracotta/40 hover:shadow-md"
+                className="group flex w-full min-w-0 gap-4 p-4 text-left transition-colors hover:bg-[#F8FAF7]"
               >
-                <div className="flex gap-4">
-                  {recipe.steps[0]?.keyframeUrl ? (
-                    <img
-                      src={recipe.steps[0].keyframeUrl}
-                      alt=""
-                      className="h-20 w-28 shrink-0 rounded-lg border border-linen object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg border border-linen bg-parchment">
-                      <Film size={22} className="text-ink-soft/40" aria-hidden />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <h3 className="font-display truncate text-base font-semibold text-ink group-hover:text-terracotta">
-                      {recipe.title}
-                    </h3>
-                    <p className="truncate text-xs text-ink-soft">
-                      {recipe.cookName} · {recipe.heritageTag}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {recipe.detectedLanguages.slice(0, 3).map((lang) => (
-                        <span
-                          key={lang}
-                          className="rounded-full border border-jade/25 bg-jade/8 px-2 py-0.5 text-[10px] text-jade"
-                        >
-                          {lang}
-                        </span>
-                      ))}
-                      <span className="rounded-full border border-turmeric/40 bg-turmeric/10 px-2 py-0.5 font-mono text-[10px] text-turmeric">
-                        {recipe.agakMomentsCalibrated} agak-agak calibrated
+                {recipe.steps[0]?.keyframeUrl ? (
+                  <img
+                    src={recipe.steps[0].keyframeUrl}
+                    alt=""
+                    className="h-20 w-28 shrink-0 rounded-lg object-cover"
+                  />
+                ) : (
+                  <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg bg-parchment">
+                    <Film size={22} className="text-ink-soft/40" aria-hidden />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display truncate text-base font-semibold text-ink group-hover:text-terracotta">
+                    {recipe.title}
+                  </h3>
+                  <p className="truncate text-xs text-ink-soft">
+                    {recipe.cookName} · {recipe.heritageTag}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {recipe.detectedLanguages.slice(0, 3).map((lang) => (
+                      <span
+                        key={lang}
+                        className="rounded-full border border-jade/25 bg-jade/8 px-2 py-0.5 text-xs text-jade"
+                      >
+                        {lang}
                       </span>
-                      {recipe.isSample && (
-                        <span className="rounded-full border border-linen bg-parchment px-2 py-0.5 text-[10px] uppercase tracking-wider text-ink-soft">
-                          Sample
-                        </span>
-                      )}
-                    </div>
+                    ))}
+                    <span className="rounded-full border border-[#E4CCA0] bg-[#FBF4E6] px-2 py-0.5 font-mono text-xs text-[#854F0B]">
+                      {recipe.agakMomentsCalibrated} agak-agak calibrated
+                    </span>
+                    {recipe.isSample && (
+                      <span className="rounded-full border border-linen bg-parchment px-2 py-0.5 text-xs uppercase tracking-wider text-ink-soft">
+                        Sample
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>
