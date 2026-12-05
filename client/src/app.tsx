@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { VoicePanel } from './voice-panel';
 import { CoachingPanel } from './coaching-panel';
+import { GameStart } from './game-start';
+import { TutorialOverlay } from './tutorial-overlay';
 
 export const APP_SHELL_TITLE = 'Scam Gym';
 export const SIMULATION_DISCLOSURE =
@@ -137,6 +139,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
   const [view, setView] = useState<MissionView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guided, setGuided] = useState(false);
   const [reasonDraft, setReasonDraft] = useState<Record<string, string>>({});
   const [viewSeq, setViewSeq] = useState(0);
   // Synchronous voice teardown handle exposed by the mounted VoicePanel.
@@ -224,6 +227,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
 
   if (!view) {
     return (
+      <div className="game-ui">
       <div className="app-shell app-shell--start">
         <header>
           <h1>{APP_SHELL_TITLE}</h1>
@@ -240,15 +244,11 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
             </div>
             <img className="title-screen__art" src="/mission-phone.svg" alt="" width="480" height="420" />
           </div>
-          <button type="button" onClick={startMission} disabled={busy}>
-            Start mission: Kopi Corner Studio registration
-          </button>
-          {error ? (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          ) : null}
+          <GameStart busy={busy} error={error}
+            onPlay={() => { setGuided(false); void startMission(); }}
+            onTutorial={() => { setGuided(true); void startMission(); }} />
         </main>
+      </div>
       </div>
     );
   }
@@ -276,6 +276,7 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
   const currentCall = view.scheduler?.current ?? null;
 
   return (
+    <div className="game-ui">
     <div className="app-shell">
       <header>
         <h1>{APP_SHELL_TITLE}</h1>
@@ -665,6 +666,10 @@ export function App({ pollIntervalMs = 1000 }: { pollIntervalMs?: number }) {
           </p>
         ) : null}
       </main>
+      {guided && !complete ? (
+        <TutorialOverlay active viewState={view} onFinish={() => setGuided(false)} />
+      ) : null}
+    </div>
     </div>
   );
 }
