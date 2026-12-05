@@ -147,6 +147,10 @@ test('full path: legitimate call answered, verified via directory, classified, s
     if (await scamCard.isVisible().catch(() => false)) {
       return clickIfAvailable(scamCard.getByRole('button', { name: 'Reject', exact: true }));
     }
+    // Replay may put another legitimate call before either scam. Release
+    // the ringing slot explicitly instead of racing its 20s timeout.
+    const decline = page.getByRole('button', { name: 'Decline call', exact: true });
+    if (await decline.isVisible().catch(() => false)) await clickIfAvailable(decline);
     return false;
   });
   expect(scamRejected, 'the expedited-approval scam request card must appear and be rejectable').toBe(true);
