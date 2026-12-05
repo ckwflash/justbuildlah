@@ -1,5 +1,11 @@
 # Frame visibility: review and exported assessment appendix
 
+**Live verified:** revision `hdb-checker-00002-drj` from committed `2270ef7`
+passed the original owner-clip browser run: 43 embedded/hash-matching images,
+43 visible thumbnails (2 assessable, 41 unassessed), exact source seeking,
+HTML/JSON report images and refresh restoration. See
+`verification/owner-integrated-2026-12-05/README.md` and its exported HTML report.
+
 Implemented in `web/frame-gallery.ts`, reused by the review controller and the
 HTML/JSON report. Every source-frame manifest entry is shown, even when there
 are zero candidate or kept findings. Each card carries its frame ID, source

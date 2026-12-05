@@ -1,5 +1,21 @@
 # hdb-app — Ticket 02 verification: uploaded video → playable timestamped evidence
 
+## Current integrated deployment
+
+Revision `hdb-checker-00002-drj`, built from committed `2270ef7`, is live at
+https://hdb-checker-455239538411.asia-southeast1.run.app . `/api/health` returns200.
+Recorded-flow suite passes51/51; ticket04 browser acceptance passes33/33.
+The owner's original recording was genuinely reanalysed on this revision:
+43 real calls, zero findings, partial quality assessment. All43 embedded source
+images match their hashes, appear in the review, survive refresh and export in
+HTML/JSON with clear assessable/unassessed labels. The earlier evidence404 gap
+is resolved for the integrated embedded-image flow. See
+`verification/owner-integrated-2026-12-05/README.md` and
+`owner-draft-report.html` in that directory for the actual report artifact.
+
+Historical ticket02-only results below remain as the original audit record;
+their missing-owner-clip and evidence-delivery gaps are superseded above.
+
 ## Owner phone recording: actual live browser check, 5 December 2026
 
 The owner clip is now available and was uploaded through the deployed site in

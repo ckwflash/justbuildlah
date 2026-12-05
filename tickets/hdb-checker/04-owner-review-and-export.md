@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (An uploaded video produces playable timestamped evidence)
 
-**Status:** ready-for-agent
+**Status:** committed `2270ef7`, deployed and verified — 33 browser acceptance checks pass; owner's real recording exports 43 source thumbnails in HTML/JSON and restores them after refresh. See hdb-app/VERIFICATION-04.md and hdb-app/verification/owner-integrated-2026-12-05/README.md. Actual-phone printing remains a demo-device check.
 
 - [ ] A browser acceptance test completes the full journey: upload → review → keep/dismiss/edit → manually add an issue at the selected frame → merge/split repeats → export evidence-backed kept findings (HDB-CHECKER-TECH-PLAN.md:138)
 - [ ] Refresh restores the video and all edits from local storage (IndexedDB); storage exhaustion offers an explicit recovery path, including export before leaving (HDB-CHECKER-SPEC.md:134)

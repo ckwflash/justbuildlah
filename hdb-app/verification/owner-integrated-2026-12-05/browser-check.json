@@ -1,0 +1,355 @@
+{
+  "deployment": "https://hdb-checker-455239538411.asia-southeast1.run.app",
+  "commit": "2270ef7",
+  "httpStatus": 200,
+  "status": "partial",
+  "elapsedMs": 14680,
+  "sourceHashMatches": true,
+  "coverage": {
+    "samplesPlanned": 44,
+    "samplesExtracted": 43,
+    "samplesClassified": 43,
+    "samplesAssessable": 2,
+    "samplesUnassessable": 41,
+    "unassessedCount": 164,
+    "classifiedTimestampsMs": [
+      0,
+      523,
+      1026,
+      1526,
+      2026,
+      2556,
+      3056,
+      3556,
+      4056,
+      4589,
+      5121,
+      5623,
+      6123,
+      6623,
+      7156,
+      7656,
+      8157,
+      8690,
+      9190,
+      9690,
+      10190,
+      10690,
+      11192,
+      11692,
+      12192,
+      12724,
+      13224,
+      13724,
+      14225,
+      14757,
+      15257,
+      15757,
+      16257,
+      16757,
+      17290,
+      17790,
+      18290,
+      18792,
+      19292,
+      19792,
+      20292,
+      20792,
+      21292
+    ]
+  },
+  "usage": {
+    "modelCalls": 43,
+    "totalInputTokens": 91031,
+    "totalTokens": 91031,
+    "adapter": "live",
+    "wallClockMs": 12561
+  },
+  "findings": 0,
+  "evidence": [
+    {
+      "frameId": "f-0000-432c2b910cb5",
+      "timestampMs": 0,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0001-c1a0036521cc",
+      "timestampMs": 523,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0002-b973d49ab6ef",
+      "timestampMs": 1026,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0003-29521f70190d",
+      "timestampMs": 1526,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0004-cda95cb31e11",
+      "timestampMs": 2026,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0005-22241885c486",
+      "timestampMs": 2556,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0006-35ae7422ef5c",
+      "timestampMs": 3056,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0007-f0577dfc8658",
+      "timestampMs": 3556,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0008-857a70ce0194",
+      "timestampMs": 4056,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0009-111172d30546",
+      "timestampMs": 4589,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0010-99f3cc8c9530",
+      "timestampMs": 5121,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0011-bdb72f5f6340",
+      "timestampMs": 5623,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0012-d6acedf6e930",
+      "timestampMs": 6123,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0013-a856776c1bed",
+      "timestampMs": 6623,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0014-57e34c3dc219",
+      "timestampMs": 7156,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0015-e04c3cf562b6",
+      "timestampMs": 7656,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0016-4efb959d867d",
+      "timestampMs": 8157,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0017-007cc1e8177f",
+      "timestampMs": 8690,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0018-9ca05bd95ac5",
+      "timestampMs": 9190,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0019-d43f8fd5be4f",
+      "timestampMs": 9690,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0020-7ede53609040",
+      "timestampMs": 10190,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0021-17e79a59e03f",
+      "timestampMs": 10690,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0022-34620706fb52",
+      "timestampMs": 11192,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0023-1938403d8c30",
+      "timestampMs": 11692,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0024-4a216b040dcb",
+      "timestampMs": 12192,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0025-ba76f7caec56",
+      "timestampMs": 12724,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0026-a9526681677a",
+      "timestampMs": 13224,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0027-8b8ad59e77af",
+      "timestampMs": 13724,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0028-882cba6f614a",
+      "timestampMs": 14225,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0029-0e29521d2443",
+      "timestampMs": 14757,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0030-a058c19a62a1",
+      "timestampMs": 15257,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0031-904225af93b4",
+      "timestampMs": 15757,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0032-176291e9cbd7",
+      "timestampMs": 16257,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0033-046a6986c0db",
+      "timestampMs": 16757,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0034-6ccdc4664bee",
+      "timestampMs": 17290,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0035-ddf2e7ed6f08",
+      "timestampMs": 17790,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0036-72f7db77e851",
+      "timestampMs": 18290,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0037-66c076edf794",
+      "timestampMs": 18792,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0038-9c17a642e4b7",
+      "timestampMs": 19292,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0039-060e9bef7b57",
+      "timestampMs": 19792,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0040-c8f2f38285fb",
+      "timestampMs": 20292,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0041-91857dc16488",
+      "timestampMs": 20792,
+      "embedded": true,
+      "sha256Matches": true
+    },
+    {
+      "frameId": "f-0042-1e722baafea3",
+      "timestampMs": 21292,
+      "embedded": true,
+      "sha256Matches": true
+    }
+  ],
+  "thumbnails": 43,
+  "images": 43,
+  "assessableCards": 2,
+  "unassessedCards": 41,
+  "errors": [],
+  "seek": {
+    "targetSeconds": 3.056,
+    "actualSeconds": 3.056
+  },
+  "report": {
+    "url": "about:blank",
+    "frameCount": 43,
+    "imageCount": 43,
+    "zeroKeptNote": true,
+    "hasUnassessedLabels": true
+  },
+  "jsonReport": {
+    "sampledFrames": 43,
+    "keptFindings": 0,
+    "embeddedImages": 43
+  },
+  "refresh": {
+    "thumbnails": 43,
+    "images": 43,
+    "videoRestored": true
+  }
+}
