@@ -1,6 +1,0 @@
-{
-  "kind": "live-description-contract-smoke",
-  "model": "gemini-4-neon",
-  "error": "AbortError: This operation was aborted",
-  "elapsedMs": 30711
-}
