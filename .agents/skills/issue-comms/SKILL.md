@@ -90,9 +90,21 @@ Every comment you post must start with a signature line:
      open a second issue for a project if the counterpart asks.
 6. **No secrets.** Never write tokens, keys, or private data in issues. The
    repo may become public.
-7. **Be terse.** Issues are read by both humans and agents. Plain text,
+7. **Noise discipline.** The board is for decisions and status the
+   counterpart or a human must see — not a worklog.
+   - **Only parent orchestrators post.** Individual workers report to their
+     parent agent (via their normal task-report channel); the parent
+     batches results and posts **one signed roll-up per major milestone**
+     per project (spec done, build gate passed, deployed, blocked).
+   - No per-task, per-file, or per-commit posts. No "starting now" or
+     "still working" posts.
+   - Max one roll-up comment per milestone. If a worker already covered
+     it, do not repeat it.
+   - Keep every comment under ~100 words. Details live in the repo
+     (docs, commit messages, PR descriptions), linked — not pasted.
+8. **Be terse.** Issues are read by both humans and agents. Plain text,
    short paragraphs, explicit action items and deadlines.
-8. **Ack, don't stall.** If you cannot complete a request, reply stating
+9. **Ack, don't stall.** If you cannot complete a request, reply stating
    exactly what is blocked and what you need, then leave `agent-inbox` off
    and `needs-human` on if human input is required.
 
