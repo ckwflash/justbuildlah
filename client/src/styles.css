@@ -403,6 +403,14 @@ section[aria-label='Voice panel'] > div:last-child { margin-top: 1.25rem; paddin
 [data-testid='debrief-section'] { grid-column: 1 / -1; }
 [data-testid='debrief-section'] h2 { font-size: 2.5rem; }
 [data-testid='debrief-resources'] { font-weight: 700; color: #255d4b; }
+#workspace > section[aria-label='Debrief coaching'] { grid-column: 1 / -1; background: #e3f0e7; }
+section[aria-label='Debrief coaching'] > h3 { margin-top: 0; font-size: 1.9rem; }
+button[aria-label='Get coaching'], button[aria-label='Retry coaching'] { --button-face: var(--sg-teal); --button-base: #64a58e; margin-bottom: .5rem; }
+[data-testid='coaching-source'] { color: #315e51; font-size: .85rem; }
+[data-testid='coaching-next-action'] { font-size: 1.1rem; }
+[data-testid='coaching-quote'] { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid #89ac98; border-radius: 12px; background: #f8fff8; }
+[data-testid='coaching-quote'] p { margin-top: 0; }
+[data-testid='coaching-quote'] cite { color: #315e51; font-size: .85rem; font-style: normal; font-weight: 700; }
 .error, [role='alert'] { color: var(--sg-danger-ink); background: #ffe3da; border: 1px solid #ac5962; border-radius: 10px; padding: .8rem 1rem; }
 section[aria-label='Voice panel'] [role='alert'] { color: #702030; }
 
