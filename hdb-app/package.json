@@ -1,0 +1,35 @@
+{
+  "name": "hdb-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HDB Checker ticket 02: uploaded video produces playable timestamped evidence (isolated app; server + browser frontend)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run build:server && npm run build:client",
+    "build:server": "tsc && node scripts/postbuild-server.cjs",
+    "build:client": "vite build",
+    "start": "tsx src/server.ts",
+    "dev": "tsx src/server.ts",
+    "test": "npm run build:server && tsx --test test/*.test.ts",
+    "fixtures": "tsx scripts/make-fixtures.ts",
+    "browser-check": "tsx scripts/browser-check.ts",
+    "verify:orientation": "tsx scripts/verify-orientation.ts"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^9.4.0",
+    "@google/genai": "3.7.0",
+    "busboy": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/busboy": "^1.5.5",
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  },
+  "license": "MIT",
+  "optionalDependencies": {
+    "playwright-core": "^1.55.0"
+  }
+}

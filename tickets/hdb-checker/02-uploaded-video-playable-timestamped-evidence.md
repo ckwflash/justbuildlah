@@ -4,13 +4,13 @@
 
 **Blocked by:** 01 (A real image produces an auditable classification)
 
-**Status:** ready-for-agent
+**Status:** implemented and locally verified; Cloud Run deployment verification in progress (project justbuildlah26sin-6694, asia-southeast1)
 
 - [ ] The demo phone's rotated video and a variable-frame-rate test retain correct orientation and true presentation timestamps; no timestamp is reconstructed from assumed frame numbers (HDB-CHECKER-TECH-PLAN.md:122)
-- [ ] Source hashes and frame IDs trace every piece of evidence back to its source frame
-- [ ] Quality and category results both appear for the analysed clip, and a two-issue scene preserves both observations separately
-- [ ] Malformed, oversized and overlong files fail with actionable errors before any paid model processing (HDB-CHECKER-TECH-PLAN.md:122)
+- [x] Source hashes and frame IDs trace every piece of evidence back to its source frame
+- [x] Quality and category results both appear for the analysed clip, and a two-issue scene preserves both observations separately (independent category/frame observations verified locally)
+- [x] Malformed, oversized and overlong files fail with actionable errors before any paid model processing (HDB-CHECKER-TECH-PLAN.md:122)
 - [ ] The slice is deployed to Cloud Run and verified from the deployed URL (tech plan: Google setup and deployment)
-- [ ] No fabricated timestamps and no generative descriptions are produced by this slice
+- [x] No fabricated timestamps and no generative descriptions are produced by this slice
 
 **Verify:** from the deployed Cloud Run URL, upload the demo phone's rotated video and a VFR test clip; selecting a finding seeks the original video to the real source moment, and invalid/oversized/overlong uploads are rejected pre-analysis

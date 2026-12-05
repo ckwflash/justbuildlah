@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HDB Checker — Video Evidence</title>
+    <style>
+      :root {
+        --bg: #f5f7fa; --card: #ffffff; --ink: #1c2b3a; --muted: #5b6b7c;
+        --accent: #0b5cad; --ok: #1c7c43; --warn: #a8681c; --bad: #a82323;
+        --border: #d7dee6;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--bg); color: var(--ink); line-height: 1.45;
+      }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+      h1 { font-size: 1.35rem; margin: 0 0 4px; }
+      .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+      .card {
+        background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+        padding: 18px; margin-bottom: 18px;
+      }
+      .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+      .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 180px; }
+      label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+      input[type="text"] {
+        padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem;
+      }
+      input[type="file"] { font-size: 0.9rem; }
+      button {
+        background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+        padding: 10px 18px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+      }
+      button:disabled { background: #93a7bb; cursor: not-allowed; }
+      .hint { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+      .error {
+        background: #fdecec; border: 1px solid #eec4c4; color: var(--bad);
+        border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.9rem;
+      }
+      .result-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 18px; }
+      @media (max-width: 800px) { .result-grid { grid-template-columns: 1fr; } }
+      video { width: 100%; border-radius: 8px; background: #000; }
+      .meta { font-size: 0.82rem; color: var(--muted); }
+      .meta b { color: var(--ink); }
+      .badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+      .badge {
+        font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+        border: 1px solid var(--border); background: #eef2f6; color: var(--muted);
+      }
+      .badge.candidate { background: #fdecec; border-color: #eec4c4; color: var(--bad); }
+      .badge.needs_closer_look { background: #fdf3e4; border-color: #ecd8b4; color: var(--warn); }
+      .badge.assessable { background: #e7f5ec; border-color: #bfe3cd; color: var(--ok); }
+      table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+      th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+      th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }
+      tr.finding-row { cursor: pointer; }
+      tr.finding-row:hover { background: #eef4fb; }
+      tr.finding-row.active { background: #dcebfb; }
+      .empty-note { background: #fdf3e4; border: 1px solid #ecd8b4; color: var(--warn); border-radius: 8px; padding: 10px 14px; font-size: 0.85rem; }
+      .limits-note { color: var(--muted); font-size: 0.78rem; margin-top: 10px; }
+      .status-line { font-size: 0.85rem; margin: 6px 0 12px; }
+      .sha { font-family: ui-monospace, monospace; font-size: 0.72rem; word-break: break-all; }
+      section h2 { font-size: 1rem; margin: 0 0 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>HDB Checker — video evidence slice</h1>
+      <p class="sub">
+        Upload a clip of one flat surface. Frames are sampled from the video's own presentation
+        timestamps, classified, and shown as evidence you can jump to in the player.
+      </p>
+
+      <form id="upload-form" class="card">
+        <div class="row">
+          <div class="field">
+            <label for="video-input">Video (MP4 or WebM, &le;60 s, &le;25 MiB)</label>
+            <input type="file" id="video-input" name="video" accept="video/mp4,video/webm,.mp4,.webm" required />
+          </div>
+          <div class="field">
+            <label for="inspection-id">Inspection ID</label>
+            <input type="text" id="inspection-id" name="inspectionId" placeholder="insp-001" value="" />
+          </div>
+          <div class="field">
+            <label for="area-label">Area label</label>
+            <input type="text" id="area-label" name="areaLabel" placeholder="Living room wall" value="" />
+          </div>
+          <button type="submit" id="submit-btn">Analyse video</button>
+        </div>
+        <p class="hint" id="limits-hint">Loading limits…</p>
+      </form>
+
+      <div id="error-box" class="error" hidden></div>
+
+      <div id="result-section" hidden>
+        <div class="card">
+          <div class="status-line" id="status-line"></div>
+          <div class="badges" id="quality-badges"></div>
+          <p class="meta" id="coverage-line"></p>
+          <p class="meta" id="limitations-line"></p>
+        </div>
+        <div class="result-grid">
+          <section class="card">
+            <h2>Uploaded clip</h2>
+            <video id="player" controls preload="metadata"></video>
+            <p class="meta" id="source-line"></p>
+          </section>
+          <section class="card">
+            <h2>Findings by category and frame</h2>
+            <div id="empty-note" class="empty-note" hidden></div>
+            <table id="findings-table">
+              <thead>
+                <tr><th>Time</th><th>Category</th><th>Route</th><th>p(positive)</th></tr>
+              </thead>
+              <tbody id="findings-body"></tbody>
+            </table>
+            <h2 style="margin-top:16px">Per-frame quality</h2>
+            <table>
+              <thead><tr><th>Time</th><th>p(assessable)</th><th>Decision</th></tr></thead>
+              <tbody id="quality-body"></tbody>
+            </table>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
